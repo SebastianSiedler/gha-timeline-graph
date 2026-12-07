@@ -7,6 +7,12 @@ A stateless Cloudflare Worker & GitHub Action that renders **duration-proportion
   <img alt="Example Pipeline Timeline & Critical Path" src="./docs/example-light.svg">
 </picture>
 
+## Why?
+
+GitHub Actions' built-in visualization graph only shows **jobs** and their `needs:` edges — it hides what actually happened *inside* each job. When you're trying to speed up a slow pipeline (especially one with concurrent jobs, `parallel:` step groups, `background:` steps, or `concurrency:` queues), you're left clicking through individual job logs to figure out where time was spent.
+
+`gha-timeline-graph` renders **every step across every job** on a single shared, duration-proportional timeline and automatically highlights the **critical path** — so you can see in one glance which steps actually bottlenecked your run and which ones ran off-path in parallel.
+
 ## Features
 
 - **True duration-proportional bars** — stacked concurrent jobs aligned to `0:00` on the same time axis
