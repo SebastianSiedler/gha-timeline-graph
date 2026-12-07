@@ -1,5 +1,9 @@
 import { renderLandingHtml, renderRunHtml } from "./html.ts";
-import { decodeCompactPayload } from "./payload.ts";
+import {
+  compactJobs,
+  decodeCompactPayload,
+  encodeCompactPayload,
+} from "./payload.ts";
 import { renderTimelineSvg, type ThemeName } from "./svg.ts";
 import {
   buildTimeline,
@@ -11,8 +15,62 @@ export interface WorkerEnv {
   GITHUB_TOKEN?: string;
 }
 
+const MAX_ENCODE_BODY_BYTES = 512 * 1024;
 const RUN_ROUTE_REGEX =
   /^\/([a-zA-Z0-9._-]+)\/([a-zA-Z0-9._-]+)\/runs\/(\d+)(\.svg)?$/;
+
+async function readBodyWithLimit(
+  request: Request,
+  maxBytes: number,
+): Promise<string> {
+  const contentLength = request.headers.get("content-length");
+  if (contentLength && Number(contentLength) > maxBytes) {
+    throw new Error("Request body exceeds 512 KB limit");
+  }
+  const stream = request.body;
+  if (!stream) {
+    return "";
+  }
+  const reader = stream.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) {
+      break;
+    }
+    total += value.byteLength;
+    if (total > maxBytes) {
+      await reader.cancel();
+      throw new Error("Request body exceeds 512 KB limit");
+    }
+    chunks.push(value);
+  }
+  const out = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    out.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return new TextDecoder().decode(out);
+}
+
+function renderSummaryMarkdown(origin: string, encoded: string): string {
+  const darkUrl = `${origin}/render.svg?d=${encoded}&theme=dark`;
+  const lightUrl = `${origin}/render.svg?d=${encoded}&theme=light`;
+  const htmlUrl = `${origin}/render?d=${encoded}`;
+  return [
+    "### ⏱️ Pipeline Timeline & Critical Path",
+    "",
+    `<a href="${htmlUrl}">`,
+    "  <picture>",
+    `    <source media="(prefers-color-scheme: dark)" srcset="${darkUrl}">`,
+    `    <img alt="Pipeline Timeline & Critical Path" src="${lightUrl}">`,
+    "  </picture>",
+    "</a>",
+    "",
+  ].join("\n");
+}
 
 async function fetchRunJobs(
   owner: string,
@@ -64,11 +122,79 @@ export default {
     env: WorkerEnv,
     ctx: ExecutionContext,
   ): Promise<Response> {
+    const url = new URL(request.url);
+
+    // Stateless encoder for private repositories: accepts raw GitHub `/actions/runs/:id/jobs` JSON
+    if (url.pathname === "/encode") {
+      if (request.method !== "POST") {
+        return new Response("Method Not Allowed. Use POST /encode.", {
+          status: 405,
+        });
+      }
+      try {
+        const rawBody = await readBodyWithLimit(request, MAX_ENCODE_BODY_BYTES);
+        if (!rawBody.trim()) {
+          return new Response("Empty request body", { status: 400 });
+        }
+        const parsed = JSON.parse(rawBody) as
+          | Partial<GitHubJobsResponse>
+          | GitHubJob[];
+        const rawJobs = Array.isArray(parsed)
+          ? parsed
+          : Array.isArray(parsed.jobs)
+            ? parsed.jobs
+            : null;
+        if (!rawJobs) {
+          return new Response(
+            "Expected GitHub jobs JSON ({ jobs: [...] } or [...])",
+            { status: 400 },
+          );
+        }
+
+        const excludeJob = url.searchParams.get("exclude") ?? undefined;
+        const format = url.searchParams.get("format") ?? "json";
+        const themeParam = url.searchParams.get("theme");
+        const theme: ThemeName = themeParam === "light" ? "light" : "dark";
+
+        const compact = compactJobs(rawJobs, excludeJob);
+        const d = await encodeCompactPayload(compact);
+
+        if (format === "svg") {
+          const decoded = await decodeCompactPayload(d);
+          const model = buildTimeline(decoded);
+          return new Response(renderTimelineSvg(model, { theme }), {
+            headers: { "Content-Type": "image/svg+xml; charset=utf-8" },
+          });
+        }
+
+        const markdown = renderSummaryMarkdown(url.origin, d);
+        if (format === "markdown") {
+          return new Response(markdown, {
+            headers: { "Content-Type": "text/markdown; charset=utf-8" },
+          });
+        }
+
+        return Response.json({
+          d,
+          svgUrl: `${url.origin}/render.svg?d=${d}&theme=dark`,
+          svgLightUrl: `${url.origin}/render.svg?d=${d}&theme=light`,
+          htmlUrl: `${url.origin}/render?d=${d}`,
+          markdown,
+        });
+      } catch (err: unknown) {
+        const msg =
+          err instanceof Error ? err.message : "Failed to encode jobs payload";
+        const status = msg.includes("limit") ? 413 : 400;
+        return new Response(msg, {
+          status,
+          headers: { "Content-Type": "text/plain; charset=utf-8" },
+        });
+      }
+    }
+
     if (request.method !== "GET" && request.method !== "HEAD") {
       return new Response("Method Not Allowed", { status: 405 });
     }
-
-    const url = new URL(request.url);
 
     if (url.pathname === "/" || url.pathname === "") {
       return new Response(renderLandingHtml(url.origin), {
