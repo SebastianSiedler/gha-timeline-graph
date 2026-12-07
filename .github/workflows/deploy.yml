@@ -12,6 +12,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
+  actions: read
   contents: read
 
 jobs:
@@ -69,3 +70,18 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+  summary:
+    name: Pipeline Timeline
+    needs: [check, deploy]
+    if: always() && !cancelled()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Render pipeline timeline graph
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh api "repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/jobs?per_page=100" \
+            | curl -fsSL -X POST -H "Content-Type: application/json" --data-binary @- \
+              "https://gha.sebastiansiedler.com/encode?exclude=Pipeline%20Timeline&format=markdown" \
+            >> "$GITHUB_STEP_SUMMARY"
