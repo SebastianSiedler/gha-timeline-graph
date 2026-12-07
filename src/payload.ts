@@ -1,39 +1,11 @@
+import {
+  type CompactPayload,
+  type CompactStep,
+  parseCompactPayload,
+} from "./schema.ts";
 import type { GitHubJob, GitHubStep } from "./timeline.ts";
 
-/**
- * Compact wire format for stateless `/render.svg?d=<deflate-raw-base64url>` rendering
- * (designed for private repositories where the Worker cannot call the GitHub API).
- */
-export interface CompactStep {
-  /** Step name */
-  n: string;
-  /** Start offset in seconds from run start */
-  s: number;
-  /** End offset in seconds from run start */
-  e: number;
-  /** Conclusion: "s" = success, "f" = failure, "c" = cancelled, "p" = in_progress */
-  c?: "s" | "f" | "c" | "p";
-}
-
-export interface CompactJob {
-  /** Job name */
-  n: string;
-  /** Start offset in seconds from run start */
-  s: number;
-  /** End offset in seconds from run start */
-  e: number;
-  /** Conclusion: "s" = success, "f" = failure, "c" = cancelled, "p" = in_progress */
-  c?: "s" | "f" | "c" | "p";
-  /** Steps */
-  t: CompactStep[];
-}
-
-export interface CompactPayload {
-  /** Workflow name */
-  w: string;
-  /** Jobs */
-  j: CompactJob[];
-}
+export type { CompactJob, CompactPayload, CompactStep } from "./schema.ts";
 
 const MAX_ENCODED_LENGTH = 16_384;
 const MAX_DECOMPRESSED_BYTES = 65_536;
@@ -149,53 +121,35 @@ export async function decodeCompactPayload(
     .stream()
     .pipeThrough(new DecompressionStream("deflate-raw"));
   const rawBytes = await readStreamWithLimit(stream, MAX_DECOMPRESSED_BYTES);
-  const parsed = JSON.parse(new TextDecoder().decode(rawBytes)) as unknown;
-
-  if (
-    typeof parsed !== "object" ||
-    parsed === null ||
-    !Array.isArray((parsed as CompactPayload).j)
-  ) {
-    throw new Error("Malformed payload structure");
-  }
-
-  const payload = parsed as CompactPayload;
-  const workflowName =
-    typeof payload.w === "string" && payload.w.length > 0
-      ? payload.w
-      : "Workflow";
+  const parsed: unknown = JSON.parse(new TextDecoder().decode(rawBytes));
+  const payload = parseCompactPayload(parsed);
+  const workflowName = payload.w.length > 0 ? payload.w : "Workflow";
 
   return payload.j.map((job, jobIdx): GitHubJob => {
     const jobState = decodeConclusion(job.c);
-    const steps: GitHubStep[] = (Array.isArray(job.t) ? job.t : []).map(
-      (step, stepIdx): GitHubStep => {
-        const stepState = decodeConclusion(step.c);
-        const startSec = Number.isFinite(step.s) ? Math.max(0, step.s) : 0;
-        const endSec = Number.isFinite(step.e)
-          ? Math.max(startSec, step.e)
-          : startSec;
-        return {
-          name: String(step.n ?? "Step"),
-          status: stepState.status,
-          conclusion: stepState.conclusion,
-          number: stepIdx + 1,
-          started_at: new Date(BASE_EPOCH_MS + startSec * 1000).toISOString(),
-          completed_at:
-            stepState.status === "completed"
-              ? new Date(BASE_EPOCH_MS + endSec * 1000).toISOString()
-              : null,
-        };
-      },
-    );
+    const steps: GitHubStep[] = job.t.map((step, stepIdx): GitHubStep => {
+      const stepState = decodeConclusion(step.c);
+      const startSec = Math.max(0, step.s);
+      const endSec = Math.max(startSec, step.e);
+      return {
+        name: step.n || "Step",
+        status: stepState.status,
+        conclusion: stepState.conclusion,
+        number: stepIdx + 1,
+        started_at: new Date(BASE_EPOCH_MS + startSec * 1000).toISOString(),
+        completed_at:
+          stepState.status === "completed"
+            ? new Date(BASE_EPOCH_MS + endSec * 1000).toISOString()
+            : null,
+      };
+    });
 
-    const jobStart = Number.isFinite(job.s) ? Math.max(0, job.s) : 0;
-    const jobEnd = Number.isFinite(job.e)
-      ? Math.max(jobStart, job.e)
-      : jobStart;
+    const jobStart = Math.max(0, job.s);
+    const jobEnd = Math.max(jobStart, job.e);
 
     return {
       id: jobIdx + 1,
-      name: String(job.n ?? `Job ${jobIdx + 1}`),
+      name: job.n || `Job ${jobIdx + 1}`,
       workflow_name: workflowName,
       status: jobState.status,
       conclusion: jobState.conclusion,

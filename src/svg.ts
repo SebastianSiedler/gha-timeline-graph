@@ -1,3 +1,4 @@
+import type { RenderMode, ThemeName } from "./schema.ts";
 import {
   formatDuration,
   formatTick,
@@ -5,7 +6,7 @@ import {
   type TimelineStep,
 } from "./timeline.ts";
 
-export type ThemeName = "dark" | "light";
+export type { RenderMode, ThemeName } from "./schema.ts";
 
 interface ThemePalette {
   bg: string;
@@ -355,4 +356,108 @@ export function renderTimelineSvg(
 
   parts.push("</svg>");
   return parts.join("");
+}
+
+/**
+ * Compact rendering mode: a sleek 118px-tall critical-path strip showing
+ * proportional critical-path segments side-by-side with total wall & active time.
+ */
+export function renderCompactSvg(
+  model: TimelineModel,
+  options: { theme?: ThemeName; title?: string } = {},
+): string {
+  const theme = options.theme ?? "dark";
+  const p = PALETTES[theme];
+  const WIDTH = 1040;
+  const HEIGHT = 118;
+  const PAD_X = 20;
+  const BAR_X = PAD_X;
+  const BAR_Y = 50;
+  const BAR_W = WIDTH - PAD_X * 2;
+  const BAR_H = 30;
+
+  const titleText =
+    options.title ??
+    `${model.workflowName} — Critical Path (${formatDuration(model.criticalActiveSec)} active / ${formatDuration(model.totalWallSec)} wall)`;
+
+  if (model.criticalSteps.length === 0) {
+    return [
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${WIDTH} ${HEIGHT}" width="${WIDTH}" height="${HEIGHT}">`,
+      `<rect x="0" y="0" width="${WIDTH}" height="${HEIGHT}" rx="10" fill="${p.bg}" stroke="${p.cardBorder}" />`,
+      `<text x="20" y="64" fill="${p.mutedText}" font-size="13" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif">No critical path steps available yet.</text>`,
+      "</svg>",
+    ].join("");
+  }
+
+  const totalCrit = Math.max(
+    1,
+    model.criticalSteps.reduce((sum, s) => sum + Math.max(1, s.durationSec), 0),
+  );
+
+  const parts: string[] = [
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${WIDTH} ${HEIGHT}" width="${WIDTH}" height="${HEIGHT}" role="img" aria-label="${escapeXml(titleText)}" style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif;">`,
+    `<rect x="0" y="0" width="${WIDTH}" height="${HEIGHT}" rx="10" fill="${p.bg}" />`,
+    `<text x="${PAD_X}" y="28" fill="${p.titleText}" font-size="13.5" font-weight="600">${escapeXml(truncate(titleText, 76))}</text>`,
+    `<text x="${WIDTH - PAD_X}" y="28" fill="${p.mutedText}" font-size="11.5" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">${model.criticalSteps.length} critical steps</text>`,
+    `<rect x="${BAR_X}" y="${BAR_Y}" width="${BAR_W}" height="${BAR_H}" rx="6" fill="${p.cardBg}" stroke="${p.cardBorder}" stroke-width="1" />`,
+  ];
+
+  const gap = 3;
+  const usableW = BAR_W - gap * Math.max(0, model.criticalSteps.length - 1);
+  let cursorX = BAR_X;
+
+  for (let i = 0; i < model.criticalSteps.length; i += 1) {
+    const step = model.criticalSteps[i];
+    const weight = Math.max(1, step.durationSec);
+    const segW = Math.max(4, (weight / totalCrit) * usableW);
+    const isFail = step.kind === "failure";
+    const fill = isFail ? p.failFill : p.critFill;
+    const stroke = isFail ? p.failStroke : p.critStroke;
+    const textFill = isFail ? p.failText : p.critText;
+    const dur = formatDuration(step.durationSec);
+
+    parts.push(
+      `<g class="step-row" data-kind="${step.kind}" data-key="${escapeXml(step.key)}">`,
+      `<title>${escapeXml(`${step.jobName} · ${step.name} (${dur})`)}</title>`,
+      `<rect x="${cursorX.toFixed(1)}" y="${BAR_Y + 2}" width="${segW.toFixed(1)}" height="${BAR_H - 4}" rx="4" fill="${fill}" stroke="${stroke}" stroke-width="1.25" />`,
+    );
+
+    if (segW >= 90) {
+      const maxChars = Math.max(6, Math.floor((segW - 44) / 6.5));
+      parts.push(
+        `<text x="${(cursorX + 8).toFixed(1)}" y="${BAR_Y + 19}" fill="${p.titleText}" font-size="11" font-weight="500">${escapeXml(truncate(step.name, maxChars))}</text>`,
+        `<text x="${(cursorX + segW - 7).toFixed(1)}" y="${BAR_Y + 19}" fill="${textFill}" font-size="10.5" font-weight="600" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">${escapeXml(dur)}</text>`,
+      );
+    } else if (segW >= 36) {
+      parts.push(
+        `<text x="${(cursorX + segW / 2).toFixed(1)}" y="${BAR_Y + 19}" fill="${textFill}" font-size="10.5" font-weight="600" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">${escapeXml(dur)}</text>`,
+      );
+    }
+
+    parts.push("</g>");
+    cursorX += segW + gap;
+  }
+
+  // Top 3 bottlenecks caption underneath
+  const topSteps = [...model.criticalSteps]
+    .sort((a, b) => b.durationSec - a.durationSec)
+    .slice(0, 3)
+    .map((s) => `${truncate(s.name, 26)} (${formatDuration(s.durationSec)})`)
+    .join("  ·  ");
+
+  parts.push(
+    `<text x="${PAD_X}" y="101" fill="${p.mutedText}" font-size="11">Top bottlenecks: ${escapeXml(topSteps)}</text>`,
+    "</svg>",
+  );
+  return parts.join("");
+}
+
+export function renderSvg(
+  model: TimelineModel,
+  options: { theme?: ThemeName; mode?: RenderMode; title?: string } = {},
+): string {
+  if (options.mode === "compact") {
+    return renderCompactSvg(model, options);
+  }
+  return renderTimelineSvg(model, options);
 }

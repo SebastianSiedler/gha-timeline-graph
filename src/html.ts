@@ -1,4 +1,9 @@
-import { escapeXml, renderTimelineSvg, type ThemeName } from "./svg.ts";
+import {
+  escapeXml,
+  type RenderMode,
+  renderSvg,
+  type ThemeName,
+} from "./svg.ts";
 import { formatDuration, type TimelineModel } from "./timeline.ts";
 
 export function renderLandingHtml(origin: string): string {
@@ -115,30 +120,37 @@ export function renderRunHtml(
     encodedPayload?: string;
     origin: string;
     theme: ThemeName;
+    mode?: RenderMode;
   },
 ): string {
   const { owner, repo, runId, encodedPayload, origin, theme } = params;
-  const svg = renderTimelineSvg(model, { theme });
+  const mode: RenderMode = params.mode ?? "timeline";
+  const svg = renderSvg(model, { theme, mode });
   const isLight = theme === "light";
   const nextTheme: ThemeName = isLight ? "dark" : "light";
+  const nextMode: RenderMode = mode === "compact" ? "timeline" : "compact";
 
   const hasGitHubRef = Boolean(owner && repo && runId);
   const ghRunUrl =
     owner && repo && runId
       ? `https://github.com/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/actions/runs/${encodeURIComponent(runId)}`
       : null;
+  const modeQuery = mode === "compact" ? "&mode=compact" : "";
   const svgUrl = encodedPayload
-    ? `${origin}/render.svg?d=${encodeURIComponent(encodedPayload)}`
-    : `${origin}/${owner}/${repo}/runs/${runId}.svg`;
+    ? `${origin}/render.svg?d=${encodeURIComponent(encodedPayload)}${modeQuery}`
+    : `${origin}/${owner}/${repo}/runs/${runId}.svg${mode === "compact" ? "?mode=compact" : ""}`;
   const pageUrl = encodedPayload
-    ? `${origin}/render?d=${encodeURIComponent(encodedPayload)}`
-    : `${origin}/${owner}/${repo}/runs/${runId}`;
+    ? `${origin}/render?d=${encodeURIComponent(encodedPayload)}${modeQuery}`
+    : `${origin}/${owner}/${repo}/runs/${runId}${mode === "compact" ? "?mode=compact" : ""}`;
   const themeHref = encodedPayload
-    ? `?d=${encodeURIComponent(encodedPayload)}&theme=${nextTheme}`
-    : `?theme=${nextTheme}`;
+    ? `?d=${encodeURIComponent(encodedPayload)}&theme=${nextTheme}&mode=${mode}`
+    : `?theme=${nextTheme}&mode=${mode}`;
+  const modeHref = encodedPayload
+    ? `?d=${encodeURIComponent(encodedPayload)}&theme=${theme}&mode=${nextMode}`
+    : `?theme=${theme}&mode=${nextMode}`;
   const rawSvgHref = encodedPayload
-    ? `${svgUrl}&theme=${theme}`
-    : `${svgUrl}?theme=${theme}`;
+    ? `${origin}/render.svg?d=${encodeURIComponent(encodedPayload)}&theme=${theme}&mode=${mode}`
+    : `${origin}/${owner}/${repo}/runs/${runId}.svg?theme=${theme}&mode=${mode}`;
   const embedSnippet = `[![Pipeline Graph](${svgUrl})](${pageUrl})`;
   const pageTitle = hasGitHubRef
     ? `${model.workflowName} #${runId} — ${owner}/${repo}`
@@ -269,6 +281,7 @@ export function renderRunHtml(
       </div>
       <div class="actions">
         <button id="critToggle" type="button" class="btn">Highlight critical path only</button>
+        <a class="btn" href="${escapeXml(modeHref)}">${mode === "compact" ? "Full timeline" : "Compact mode"}</a>
         <a class="btn" href="${escapeXml(themeHref)}">${isLight ? "Dark mode" : "Light mode"}</a>
         <a class="btn" href="${escapeXml(rawSvgHref)}" target="_blank" rel="noopener noreferrer">Raw SVG</a>
         ${ghRunUrl ? `<a class="btn" href="${escapeXml(ghRunUrl)}" target="_blank" rel="noopener noreferrer">GitHub Run ↗</a>` : ""}
