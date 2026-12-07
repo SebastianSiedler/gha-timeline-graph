@@ -77,11 +77,4 @@ jobs:
     if: always() && !cancelled()
     runs-on: ubuntu-latest
     steps:
-      - name: Render pipeline timeline graph
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          gh api "repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/jobs?per_page=100" \
-            | curl -fsSL -X POST -H "Content-Type: application/json" --data-binary @- \
-              "https://gha.sebastiansiedler.com/encode?exclude=Pipeline%20Timeline&format=markdown" \
-            >> "$GITHUB_STEP_SUMMARY"
+      - uses: SebastianSiedler/gha-timeline-graph@v1
