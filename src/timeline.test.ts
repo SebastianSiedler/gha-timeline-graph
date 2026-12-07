@@ -14,7 +14,9 @@ import {
 } from "./timeline.ts";
 
 function iso(offsetSec: number): string {
-  return new Date(Date.UTC(2026, 0, 1, 12, 0, 0) + offsetSec * 1000).toISOString();
+  return new Date(
+    Date.UTC(2026, 0, 1, 12, 0, 0) + offsetSec * 1000,
+  ).toISOString();
 }
 
 describe("formatters", () => {
@@ -40,13 +42,62 @@ describe("buildTimeline & renderTimelineSvg", () => {
         started_at: iso(0),
         completed_at: iso(50),
         steps: [
-          { name: "Set up job", status: "completed", conclusion: "success", number: 1, started_at: iso(0), completed_at: iso(1) },
-          { name: "Checkout", status: "completed", conclusion: "success", number: 2, started_at: iso(1), completed_at: iso(4) },
-          { name: "Setup pnpm", status: "completed", conclusion: "success", number: 3, started_at: iso(1), completed_at: iso(6) },
-          { name: "Parallel group", status: "completed", conclusion: "success", number: 4, started_at: iso(1), completed_at: iso(6) },
-          { name: "Lint", status: "completed", conclusion: "success", number: 5, started_at: iso(6), completed_at: iso(20) },
-          { name: "Run tests", status: "completed", conclusion: "success", number: 6, started_at: iso(6), completed_at: iso(49) },
-          { name: "Parallel group", status: "completed", conclusion: "success", number: 7, started_at: iso(6), completed_at: iso(49) },
+          {
+            name: "Set up job",
+            status: "completed",
+            conclusion: "success",
+            number: 1,
+            started_at: iso(0),
+            completed_at: iso(1),
+          },
+          {
+            name: "Checkout",
+            status: "completed",
+            conclusion: "success",
+            number: 2,
+            started_at: iso(1),
+            completed_at: iso(4),
+          },
+          {
+            name: "Setup pnpm",
+            status: "completed",
+            conclusion: "success",
+            number: 3,
+            started_at: iso(1),
+            completed_at: iso(6),
+          },
+          {
+            name: "Parallel group",
+            status: "completed",
+            conclusion: "success",
+            number: 4,
+            started_at: iso(1),
+            completed_at: iso(6),
+          },
+          {
+            name: "Lint",
+            status: "completed",
+            conclusion: "success",
+            number: 5,
+            started_at: iso(6),
+            completed_at: iso(20),
+          },
+          {
+            name: "Run tests",
+            status: "completed",
+            conclusion: "success",
+            number: 6,
+            started_at: iso(6),
+            completed_at: iso(49),
+          },
+          {
+            name: "Parallel group",
+            status: "completed",
+            conclusion: "success",
+            number: 7,
+            started_at: iso(6),
+            completed_at: iso(49),
+          },
         ],
       },
       {
@@ -58,13 +109,62 @@ describe("buildTimeline & renderTimelineSvg", () => {
         started_at: iso(0),
         completed_at: iso(80),
         steps: [
-          { name: "Install deps", status: "completed", conclusion: "success", number: 1, started_at: iso(2), completed_at: iso(12) },
-          { name: "Build", status: "completed", conclusion: "success", number: 2, started_at: iso(12), completed_at: iso(22) },
-          { name: "Restore cache", status: "completed", conclusion: "success", number: 3, started_at: iso(12), completed_at: iso(13) },
-          { name: "Wait for Test job before deploy", status: "completed", conclusion: "success", number: 4, started_at: iso(13), completed_at: iso(51) },
-          { name: "Deploy web", status: "completed", conclusion: "success", number: 5, started_at: iso(51), completed_at: iso(78) },
-          { name: "Deploy docs", status: "completed", conclusion: "success", number: 6, started_at: iso(51), completed_at: iso(70) },
-          { name: "Verify live", status: "completed", conclusion: "success", number: 7, started_at: iso(78), completed_at: iso(80) },
+          {
+            name: "Install deps",
+            status: "completed",
+            conclusion: "success",
+            number: 1,
+            started_at: iso(2),
+            completed_at: iso(12),
+          },
+          {
+            name: "Build",
+            status: "completed",
+            conclusion: "success",
+            number: 2,
+            started_at: iso(12),
+            completed_at: iso(22),
+          },
+          {
+            name: "Restore cache",
+            status: "completed",
+            conclusion: "success",
+            number: 3,
+            started_at: iso(12),
+            completed_at: iso(13),
+          },
+          {
+            name: "Wait for Test job before deploy",
+            status: "completed",
+            conclusion: "success",
+            number: 4,
+            started_at: iso(13),
+            completed_at: iso(51),
+          },
+          {
+            name: "Deploy web",
+            status: "completed",
+            conclusion: "success",
+            number: 5,
+            started_at: iso(51),
+            completed_at: iso(78),
+          },
+          {
+            name: "Deploy docs",
+            status: "completed",
+            conclusion: "success",
+            number: 6,
+            started_at: iso(51),
+            completed_at: iso(70),
+          },
+          {
+            name: "Verify live",
+            status: "completed",
+            conclusion: "success",
+            number: 7,
+            started_at: iso(78),
+            completed_at: iso(80),
+          },
         ],
       },
     ];
@@ -105,7 +205,14 @@ describe("buildTimeline & renderTimelineSvg", () => {
         started_at: iso(0),
         completed_at: iso(30),
         steps: [
-          { name: "Compile", status: "completed", conclusion: "success", number: 1, started_at: iso(2), completed_at: iso(29) },
+          {
+            name: "Compile",
+            status: "completed",
+            conclusion: "success",
+            number: 1,
+            started_at: iso(2),
+            completed_at: iso(29),
+          },
         ],
       },
       {
@@ -117,7 +224,14 @@ describe("buildTimeline & renderTimelineSvg", () => {
         started_at: iso(33),
         completed_at: iso(50),
         steps: [
-          { name: "Upload package", status: "completed", conclusion: "success", number: 1, started_at: iso(34), completed_at: iso(49) },
+          {
+            name: "Upload package",
+            status: "completed",
+            conclusion: "success",
+            number: 1,
+            started_at: iso(34),
+            completed_at: iso(49),
+          },
         ],
       },
     ];
@@ -142,7 +256,14 @@ describe("buildTimeline & renderTimelineSvg", () => {
         started_at: iso(0),
         completed_at: iso(10),
         steps: [
-          { name: "Run <img onerror=alert(1)>", status: "completed", conclusion: "success", number: 1, started_at: iso(1), completed_at: iso(9) },
+          {
+            name: "Run <img onerror=alert(1)>",
+            status: "completed",
+            conclusion: "success",
+            number: 1,
+            started_at: iso(1),
+            completed_at: iso(9),
+          },
         ],
       },
     ];
@@ -164,8 +285,22 @@ describe("buildTimeline & renderTimelineSvg", () => {
         started_at: iso(0),
         completed_at: iso(30),
         steps: [
-          { name: "Install", status: "completed", conclusion: "success", number: 1, started_at: iso(0), completed_at: iso(10) },
-          { name: "Test", status: "completed", conclusion: "success", number: 2, started_at: iso(10), completed_at: iso(30) },
+          {
+            name: "Install",
+            status: "completed",
+            conclusion: "success",
+            number: 1,
+            started_at: iso(0),
+            completed_at: iso(10),
+          },
+          {
+            name: "Test",
+            status: "completed",
+            conclusion: "success",
+            number: 2,
+            started_at: iso(10),
+            completed_at: iso(30),
+          },
         ],
       },
     ];
@@ -195,7 +330,14 @@ describe("buildTimeline & renderTimelineSvg", () => {
         started_at: iso(0),
         completed_at: iso(86),
         steps: [
-          { name: "Run tests", status: "completed", conclusion: "success", number: 1, started_at: iso(2), completed_at: iso(85) },
+          {
+            name: "Run tests",
+            status: "completed",
+            conclusion: "success",
+            number: 1,
+            started_at: iso(2),
+            completed_at: iso(85),
+          },
         ],
       },
       {
@@ -207,7 +349,14 @@ describe("buildTimeline & renderTimelineSvg", () => {
         started_at: iso(71),
         completed_at: iso(155),
         steps: [
-          { name: "Deploy", status: "completed", conclusion: "success", number: 1, started_at: iso(73), completed_at: iso(154) },
+          {
+            name: "Deploy",
+            status: "completed",
+            conclusion: "success",
+            number: 1,
+            started_at: iso(73),
+            completed_at: iso(154),
+          },
         ],
       },
     ];
