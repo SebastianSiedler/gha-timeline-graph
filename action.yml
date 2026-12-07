@@ -17,6 +17,10 @@ inputs:
     description: "Job name to exclude from the graph (typically the summary job itself)"
     required: false
     default: "Pipeline Timeline"
+  mode:
+    description: "Rendering mode: timeline (default) or compact"
+    required: false
+    default: "timeline"
 
 runs:
   using: "composite"
@@ -27,11 +31,12 @@ runs:
         GH_TOKEN: ${{ inputs.token }}
         WORKER_URL: ${{ inputs.worker-url }}
         EXCLUDE_JOB: ${{ inputs.exclude-job }}
+        RENDER_MODE: ${{ inputs.mode }}
       run: |
         ENCODED_EXCLUDE=$(node -e 'console.log(encodeURIComponent(process.env.EXCLUDE_JOB || ""))')
         gh api "repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/jobs?per_page=100" \
           | curl -fsSL -X POST \
               -H "Content-Type: application/json" \
               --data-binary @- \
-              "${WORKER_URL%/}/encode?exclude=${ENCODED_EXCLUDE}&format=markdown" \
+              "${WORKER_URL%/}/encode?exclude=${ENCODED_EXCLUDE}&mode=${RENDER_MODE}&format=markdown" \
           >> "$GITHUB_STEP_SUMMARY"

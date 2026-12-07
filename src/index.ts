@@ -4,12 +4,15 @@ import {
   decodeCompactPayload,
   encodeCompactPayload,
 } from "./payload.ts";
-import { renderTimelineSvg, type ThemeName } from "./svg.ts";
 import {
-  buildTimeline,
-  type GitHubJob,
-  type GitHubJobsResponse,
-} from "./timeline.ts";
+  parseEncodeFormat,
+  parseGitHubJobsInput,
+  parseRenderMode,
+  parseTheme,
+  type RenderMode,
+} from "./schema.ts";
+import { renderSvg } from "./svg.ts";
+import { buildTimeline, type GitHubJob } from "./timeline.ts";
 
 export interface WorkerEnv {
   GITHUB_TOKEN?: string;
@@ -55,10 +58,15 @@ async function readBodyWithLimit(
   return new TextDecoder().decode(out);
 }
 
-function renderSummaryMarkdown(origin: string, encoded: string): string {
-  const darkUrl = `${origin}/render.svg?d=${encoded}&theme=dark`;
-  const lightUrl = `${origin}/render.svg?d=${encoded}&theme=light`;
-  const htmlUrl = `${origin}/render?d=${encoded}`;
+function renderSummaryMarkdown(
+  origin: string,
+  encoded: string,
+  mode: RenderMode,
+): string {
+  const modeSuffix = mode === "compact" ? "&mode=compact" : "";
+  const darkUrl = `${origin}/render.svg?d=${encoded}&theme=dark${modeSuffix}`;
+  const lightUrl = `${origin}/render.svg?d=${encoded}&theme=light${modeSuffix}`;
+  const htmlUrl = `${origin}/render?d=${encoded}${modeSuffix}`;
   return [
     "### ⏱️ Pipeline Timeline & Critical Path",
     "",
@@ -105,9 +113,10 @@ async function fetchRunJobs(
       return { error: detail, status };
     }
 
-    const data = (await res.json()) as GitHubJobsResponse;
-    allJobs.push(...data.jobs);
-    if (data.jobs.length < 100) {
+    const parsed: unknown = await res.json();
+    const pageJobs = parseGitHubJobsInput(parsed);
+    allJobs.push(...pageJobs);
+    if (pageJobs.length < 100) {
       break;
     }
     page += 1;
@@ -136,25 +145,13 @@ export default {
         if (!rawBody.trim()) {
           return new Response("Empty request body", { status: 400 });
         }
-        const parsed = JSON.parse(rawBody) as
-          | Partial<GitHubJobsResponse>
-          | GitHubJob[];
-        const rawJobs = Array.isArray(parsed)
-          ? parsed
-          : Array.isArray(parsed.jobs)
-            ? parsed.jobs
-            : null;
-        if (!rawJobs) {
-          return new Response(
-            "Expected GitHub jobs JSON ({ jobs: [...] } or [...])",
-            { status: 400 },
-          );
-        }
+        const parsed: unknown = JSON.parse(rawBody);
+        const rawJobs = parseGitHubJobsInput(parsed);
 
         const excludeJob = url.searchParams.get("exclude") ?? undefined;
-        const format = url.searchParams.get("format") ?? "json";
-        const themeParam = url.searchParams.get("theme");
-        const theme: ThemeName = themeParam === "light" ? "light" : "dark";
+        const format = parseEncodeFormat(url.searchParams.get("format"));
+        const theme = parseTheme(url.searchParams.get("theme"));
+        const mode = parseRenderMode(url.searchParams.get("mode"));
 
         const compact = compactJobs(rawJobs, excludeJob);
         const d = await encodeCompactPayload(compact);
@@ -162,23 +159,24 @@ export default {
         if (format === "svg") {
           const decoded = await decodeCompactPayload(d);
           const model = buildTimeline(decoded);
-          return new Response(renderTimelineSvg(model, { theme }), {
+          return new Response(renderSvg(model, { theme, mode }), {
             headers: { "Content-Type": "image/svg+xml; charset=utf-8" },
           });
         }
 
-        const markdown = renderSummaryMarkdown(url.origin, d);
+        const markdown = renderSummaryMarkdown(url.origin, d, mode);
         if (format === "markdown") {
           return new Response(markdown, {
             headers: { "Content-Type": "text/markdown; charset=utf-8" },
           });
         }
 
+        const modeSuffix = mode === "compact" ? "&mode=compact" : "";
         return Response.json({
           d,
-          svgUrl: `${url.origin}/render.svg?d=${d}&theme=dark`,
-          svgLightUrl: `${url.origin}/render.svg?d=${d}&theme=light`,
-          htmlUrl: `${url.origin}/render?d=${d}`,
+          svgUrl: `${url.origin}/render.svg?d=${d}&theme=dark${modeSuffix}`,
+          svgLightUrl: `${url.origin}/render.svg?d=${d}&theme=light${modeSuffix}`,
+          htmlUrl: `${url.origin}/render?d=${d}${modeSuffix}`,
           markdown,
         });
       } catch (err: unknown) {
@@ -214,8 +212,8 @@ export default {
           headers: { "Content-Type": "text/plain; charset=utf-8" },
         });
       }
-      const themeParam = url.searchParams.get("theme");
-      const theme: ThemeName = themeParam === "light" ? "light" : "dark";
+      const theme = parseTheme(url.searchParams.get("theme"));
+      const mode = parseRenderMode(url.searchParams.get("mode"));
 
       try {
         const jobs = await decodeCompactPayload(encoded);
@@ -223,7 +221,7 @@ export default {
         const cacheControl = "public, max-age=31536000, immutable";
 
         if (url.pathname === "/render.svg") {
-          return new Response(renderTimelineSvg(model, { theme }), {
+          return new Response(renderSvg(model, { theme, mode }), {
             headers: {
               "Content-Type": "image/svg+xml; charset=utf-8",
               "Cache-Control": cacheControl,
@@ -236,6 +234,7 @@ export default {
             encodedPayload: encoded,
             origin: url.origin,
             theme,
+            mode,
           }),
           {
             headers: {
@@ -264,16 +263,18 @@ export default {
 
     const [, owner, repo, runId, svgExt] = match;
     const isSvg = svgExt === ".svg";
-    const themeParam = url.searchParams.get("theme");
-    const theme: ThemeName = themeParam === "light" ? "light" : "dark";
+    const theme = parseTheme(url.searchParams.get("theme"));
+    const mode = parseRenderMode(url.searchParams.get("mode"));
     const excludeJob = url.searchParams.get("exclude") ?? undefined;
 
-    // Check Cloudflare edge cache first
-    const cache = caches.default;
+    // Check Cloudflare edge cache first (when running in Workers runtime)
+    const cache = typeof caches !== "undefined" ? caches.default : undefined;
     const cacheKey = new Request(url.toString(), { method: "GET" });
-    const cached = await cache.match(cacheKey);
-    if (cached) {
-      return cached;
+    if (cache) {
+      const cached = await cache.match(cacheKey);
+      if (cached) {
+        return cached;
+      }
     }
 
     const result = await fetchRunJobs(owner, repo, runId, env.GITHUB_TOKEN);
@@ -291,7 +292,7 @@ export default {
       : "public, max-age=5";
 
     const response = isSvg
-      ? new Response(renderTimelineSvg(model, { theme }), {
+      ? new Response(renderSvg(model, { theme, mode }), {
           headers: {
             "Content-Type": "image/svg+xml; charset=utf-8",
             "Cache-Control": cacheControl,
@@ -304,6 +305,7 @@ export default {
             runId,
             origin: url.origin,
             theme,
+            mode,
           }),
           {
             headers: {
@@ -313,7 +315,7 @@ export default {
           },
         );
 
-    if (model.isCompleted) {
+    if (cache && model.isCompleted) {
       ctx.waitUntil(cache.put(cacheKey, response.clone()));
     }
 
