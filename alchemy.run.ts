@@ -28,6 +28,15 @@ export default Alchemy.Stack(
     const worker = yield* Cloudflare.Workers.Worker("TimelineGraph", {
       name: isProduction ? "gha-timeline-graph" : `gha-timeline-graph-${stage}`,
       main: "src/index.ts",
+      ...(isProduction
+        ? {
+            domain: {
+              name: "gha.sebastiansiedler.com",
+              zoneName: "sebastiansiedler.com",
+            },
+            workersDev: false,
+          }
+        : {}),
       compatibility: {
         date: "2026-12-07",
       },

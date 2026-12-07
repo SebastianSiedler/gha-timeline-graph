@@ -53,7 +53,7 @@ Pipe raw GitHub Actions jobs JSON directly to `POST /encode?format=markdown`:
         run: |
           gh api "repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/jobs?per_page=100" \
             | curl -fsSL -X POST -H "Content-Type: application/json" --data-binary @- \
-              "https://gha-timeline-graph.siedler-sebastian-cloudflare.workers.dev/encode?exclude=Pipeline%20Timeline&format=markdown" \
+              "https://gha.sebastiansiedler.com/encode?exclude=Pipeline%20Timeline&format=markdown" \
             >> "$GITHUB_STEP_SUMMARY"
 ```
 
@@ -67,7 +67,7 @@ Pipe raw GitHub Actions jobs JSON directly to `POST /encode?format=markdown`:
     runs-on: ubuntu-latest
     steps:
       - run: |
-          URL="https://gha-timeline-graph.siedler-sebastian-cloudflare.workers.dev/${{ github.repository }}/runs/${{ github.run_id }}"
+          URL="https://gha.sebastiansiedler.com/${{ github.repository }}/runs/${{ github.run_id }}"
           echo "[![Pipeline Graph](${URL}.svg?exclude=Pipeline%20Timeline)](${URL})" >> "$GITHUB_STEP_SUMMARY"
 ```
 

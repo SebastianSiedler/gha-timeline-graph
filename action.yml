@@ -12,7 +12,7 @@ inputs:
   worker-url:
     description: "Base URL of the gha-timeline-graph Worker"
     required: false
-    default: "https://gha-timeline-graph.siedler-sebastian-cloudflare.workers.dev"
+    default: "https://gha.sebastiansiedler.com"
   exclude-job:
     description: "Job name to exclude from the graph (typically the summary job itself)"
     required: false
