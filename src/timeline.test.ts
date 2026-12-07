@@ -1,0 +1,376 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import {
+  compactJobs,
+  decodeCompactPayload,
+  encodeCompactPayload,
+} from "./payload.ts";
+import { renderTimelineSvg } from "./svg.ts";
+import {
+  buildTimeline,
+  formatDuration,
+  formatTick,
+  type GitHubJob,
+} from "./timeline.ts";
+
+function iso(offsetSec: number): string {
+  return new Date(
+    Date.UTC(2026, 0, 1, 12, 0, 0) + offsetSec * 1000,
+  ).toISOString();
+}
+
+describe("formatters", () => {
+  it("formats durations and axis ticks", () => {
+    assert.equal(formatDuration(0), "<1s");
+    assert.equal(formatDuration(42), "42s");
+    assert.equal(formatDuration(60), "1m");
+    assert.equal(formatDuration(124), "2m 4s");
+    assert.equal(formatTick(0), "0:00");
+    assert.equal(formatTick(85), "1:25");
+  });
+});
+
+describe("buildTimeline & renderTimelineSvg", () => {
+  it("traces critical path across concurrent jobs with an explicit Wait for Test job step", () => {
+    const jobs: GitHubJob[] = [
+      {
+        id: 1,
+        name: "Test",
+        workflow_name: "CI",
+        status: "completed",
+        conclusion: "success",
+        started_at: iso(0),
+        completed_at: iso(50),
+        steps: [
+          {
+            name: "Set up job",
+            status: "completed",
+            conclusion: "success",
+            number: 1,
+            started_at: iso(0),
+            completed_at: iso(1),
+          },
+          {
+            name: "Checkout",
+            status: "completed",
+            conclusion: "success",
+            number: 2,
+            started_at: iso(1),
+            completed_at: iso(4),
+          },
+          {
+            name: "Setup pnpm",
+            status: "completed",
+            conclusion: "success",
+            number: 3,
+            started_at: iso(1),
+            completed_at: iso(6),
+          },
+          {
+            name: "Parallel group",
+            status: "completed",
+            conclusion: "success",
+            number: 4,
+            started_at: iso(1),
+            completed_at: iso(6),
+          },
+          {
+            name: "Lint",
+            status: "completed",
+            conclusion: "success",
+            number: 5,
+            started_at: iso(6),
+            completed_at: iso(20),
+          },
+          {
+            name: "Run tests",
+            status: "completed",
+            conclusion: "success",
+            number: 6,
+            started_at: iso(6),
+            completed_at: iso(49),
+          },
+          {
+            name: "Parallel group",
+            status: "completed",
+            conclusion: "success",
+            number: 7,
+            started_at: iso(6),
+            completed_at: iso(49),
+          },
+        ],
+      },
+      {
+        id: 2,
+        name: "Deploy",
+        workflow_name: "CI",
+        status: "completed",
+        conclusion: "success",
+        started_at: iso(0),
+        completed_at: iso(80),
+        steps: [
+          {
+            name: "Install deps",
+            status: "completed",
+            conclusion: "success",
+            number: 1,
+            started_at: iso(2),
+            completed_at: iso(12),
+          },
+          {
+            name: "Build",
+            status: "completed",
+            conclusion: "success",
+            number: 2,
+            started_at: iso(12),
+            completed_at: iso(22),
+          },
+          {
+            name: "Restore cache",
+            status: "completed",
+            conclusion: "success",
+            number: 3,
+            started_at: iso(12),
+            completed_at: iso(13),
+          },
+          {
+            name: "Wait for Test job before deploy",
+            status: "completed",
+            conclusion: "success",
+            number: 4,
+            started_at: iso(13),
+            completed_at: iso(51),
+          },
+          {
+            name: "Deploy web",
+            status: "completed",
+            conclusion: "success",
+            number: 5,
+            started_at: iso(51),
+            completed_at: iso(78),
+          },
+          {
+            name: "Deploy docs",
+            status: "completed",
+            conclusion: "success",
+            number: 6,
+            started_at: iso(51),
+            completed_at: iso(70),
+          },
+          {
+            name: "Verify live",
+            status: "completed",
+            conclusion: "success",
+            number: 7,
+            started_at: iso(78),
+            completed_at: iso(80),
+          },
+        ],
+      },
+    ];
+
+    const model = buildTimeline(jobs);
+    assert.equal(model.isCompleted, true);
+    assert.deepEqual(
+      model.criticalSteps.map((s) => `${s.jobName}:${s.name}`),
+      [
+        "Test:Setup pnpm",
+        "Test:Run tests",
+        "Deploy:Deploy web",
+        "Deploy:Verify live",
+      ],
+    );
+    assert.equal(
+      model.criticalLinks.some((l) => l.crossJob),
+      true,
+    );
+
+    const svg = renderTimelineSvg(model, { theme: "dark" });
+    assert.ok(svg.startsWith("<svg "));
+    assert.ok(svg.includes("Test"));
+    assert.ok(svg.includes("Deploy"));
+    assert.ok(!svg.includes("Parallel group"));
+    assert.ok(svg.includes('data-kind="crit"'));
+    assert.ok(svg.includes('data-kind="wait"'));
+  });
+
+  it("traces critical path across standard needs: sequential jobs", () => {
+    const jobs: GitHubJob[] = [
+      {
+        id: 10,
+        name: "Build",
+        workflow_name: "Release",
+        status: "completed",
+        conclusion: "success",
+        started_at: iso(0),
+        completed_at: iso(30),
+        steps: [
+          {
+            name: "Compile",
+            status: "completed",
+            conclusion: "success",
+            number: 1,
+            started_at: iso(2),
+            completed_at: iso(29),
+          },
+        ],
+      },
+      {
+        id: 11,
+        name: "Publish",
+        workflow_name: "Release",
+        status: "completed",
+        conclusion: "success",
+        started_at: iso(33),
+        completed_at: iso(50),
+        steps: [
+          {
+            name: "Upload package",
+            status: "completed",
+            conclusion: "success",
+            number: 1,
+            started_at: iso(34),
+            completed_at: iso(49),
+          },
+        ],
+      },
+    ];
+
+    const model = buildTimeline(jobs);
+    assert.deepEqual(
+      model.criticalSteps.map((s) => `${s.jobName}:${s.name}`),
+      ["Build:Compile", "Publish:Upload package"],
+    );
+    assert.equal(model.criticalLinks.length, 1);
+    assert.equal(model.criticalLinks[0].crossJob, true);
+  });
+
+  it("escapes XML special characters in SVG output", () => {
+    const jobs: GitHubJob[] = [
+      {
+        id: 1,
+        name: "Test <script>&\"'",
+        workflow_name: "CI",
+        status: "completed",
+        conclusion: "success",
+        started_at: iso(0),
+        completed_at: iso(10),
+        steps: [
+          {
+            name: "Run <img onerror=alert(1)>",
+            status: "completed",
+            conclusion: "success",
+            number: 1,
+            started_at: iso(1),
+            completed_at: iso(9),
+          },
+        ],
+      },
+    ];
+
+    const svg = renderTimelineSvg(buildTimeline(jobs), { theme: "light" });
+    assert.ok(!svg.includes("<script>"));
+    assert.ok(!svg.includes("<img "));
+    assert.ok(svg.includes("&lt;script&gt;"));
+  });
+
+  it("round-trips compact deflate-raw payloads for private repositories", async () => {
+    const jobs: GitHubJob[] = [
+      {
+        id: 1,
+        name: "Test",
+        workflow_name: "Deploy",
+        status: "completed",
+        conclusion: "success",
+        started_at: iso(0),
+        completed_at: iso(30),
+        steps: [
+          {
+            name: "Install",
+            status: "completed",
+            conclusion: "success",
+            number: 1,
+            started_at: iso(0),
+            completed_at: iso(10),
+          },
+          {
+            name: "Test",
+            status: "completed",
+            conclusion: "success",
+            number: 2,
+            started_at: iso(10),
+            completed_at: iso(30),
+          },
+        ],
+      },
+    ];
+
+    const compact = compactJobs(jobs);
+    const encoded = await encodeCompactPayload(compact);
+    assert.ok(encoded.length < 200);
+
+    const decoded = await decodeCompactPayload(encoded);
+    const model = buildTimeline(decoded);
+    assert.equal(model.workflowName, "Deploy");
+    assert.equal(model.totalWallSec, 30);
+    assert.deepEqual(
+      model.criticalSteps.map((s) => s.name),
+      ["Install", "Test"],
+    );
+  });
+
+  it("adds a Queued wait bar when an independent job starts late", () => {
+    const jobs: GitHubJob[] = [
+      {
+        id: 1,
+        name: "Test",
+        workflow_name: "Deploy",
+        status: "completed",
+        conclusion: "success",
+        started_at: iso(0),
+        completed_at: iso(86),
+        steps: [
+          {
+            name: "Run tests",
+            status: "completed",
+            conclusion: "success",
+            number: 1,
+            started_at: iso(2),
+            completed_at: iso(85),
+          },
+        ],
+      },
+      {
+        id: 2,
+        name: "Deploy to staging",
+        workflow_name: "Deploy",
+        status: "completed",
+        conclusion: "success",
+        started_at: iso(71),
+        completed_at: iso(155),
+        steps: [
+          {
+            name: "Deploy",
+            status: "completed",
+            conclusion: "success",
+            number: 1,
+            started_at: iso(73),
+            completed_at: iso(154),
+          },
+        ],
+      },
+    ];
+
+    const model = buildTimeline(jobs);
+    const deployJob = model.jobs.find((j) => j.name === "Deploy to staging");
+    assert.ok(deployJob);
+    assert.equal(deployJob.steps[0].name, "Queued (runner / concurrency)");
+    assert.equal(deployJob.steps[0].durationSec, 71);
+    assert.equal(deployJob.steps[0].kind, "wait");
+    // Active critical path still only counts real work, not queue time
+    assert.deepEqual(
+      model.criticalSteps.map((s) => s.name),
+      ["Deploy"],
+    );
+  });
+});
