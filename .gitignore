@@ -1,4 +1,5 @@
 node_modules/
+.alchemy/
 .wrangler/
 dist/
 .dev.vars
