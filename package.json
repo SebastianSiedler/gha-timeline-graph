@@ -1,0 +1,19 @@
+{
+  "name": "gha-timeline-graph",
+  "version": "0.1.0",
+  "private": false,
+  "type": "module",
+  "description": "Cloudflare Worker that renders duration-proportional pipeline timeline graphs & critical paths for GitHub Actions runs.",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "typegen": "wrangler types",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test src/**/*.test.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "typescript": "^7.0.2",
+    "wrangler": "^4.171.0"
+  }
+}
