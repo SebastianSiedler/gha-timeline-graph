@@ -257,16 +257,22 @@ export function buildTimeline(
       ) {
         // Check if this looks like a `background: true` step followed by short foreground steps
         const following = steps[i + 2];
-        if (following && following.startSec >= next.endSec - 1 && following.startSec < curr.endSec) {
+        if (
+          following &&
+          following.startSec >= next.endSec - 1 &&
+          following.startSec < curr.endSec
+        ) {
           curr.isBackground = true;
         }
       }
     }
 
     const jobStart =
-      toEpochSec(rawJob.started_at) ?? Math.min(...steps.map((s) => s.startSec));
+      toEpochSec(rawJob.started_at) ??
+      Math.min(...steps.map((s) => s.startSec));
     const jobEnd =
-      toEpochSec(rawJob.completed_at) ?? Math.max(...steps.map((s) => s.endSec));
+      toEpochSec(rawJob.completed_at) ??
+      Math.max(...steps.map((s) => s.endSec));
 
     jobs.push({
       id: rawJob.id,

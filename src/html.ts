@@ -123,9 +123,10 @@ export function renderRunHtml(
   const nextTheme: ThemeName = isLight ? "dark" : "light";
 
   const hasGitHubRef = Boolean(owner && repo && runId);
-  const ghRunUrl = hasGitHubRef
-    ? `https://github.com/${encodeURIComponent(owner!)}/${encodeURIComponent(repo!)}/actions/runs/${encodeURIComponent(runId!)}`
-    : null;
+  const ghRunUrl =
+    owner && repo && runId
+      ? `https://github.com/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/actions/runs/${encodeURIComponent(runId)}`
+      : null;
   const svgUrl = encodedPayload
     ? `${origin}/render.svg?d=${encodeURIComponent(encodedPayload)}`
     : `${origin}/${owner}/${repo}/runs/${runId}.svg`;

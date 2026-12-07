@@ -189,7 +189,9 @@ export async function decodeCompactPayload(
     );
 
     const jobStart = Number.isFinite(job.s) ? Math.max(0, job.s) : 0;
-    const jobEnd = Number.isFinite(job.e) ? Math.max(jobStart, job.e) : jobStart;
+    const jobEnd = Number.isFinite(job.e)
+      ? Math.max(jobStart, job.e)
+      : jobStart;
 
     return {
       id: jobIdx + 1,
@@ -238,7 +240,10 @@ export function compactJobs(
         ? Math.max(0, Math.floor(Date.parse(job.started_at) / 1000) - baseSec)
         : 0;
       const je = job.completed_at
-        ? Math.max(js, Math.floor(Date.parse(job.completed_at) / 1000) - baseSec)
+        ? Math.max(
+            js,
+            Math.floor(Date.parse(job.completed_at) / 1000) - baseSec,
+          )
         : js;
       const jc = encodeConclusion(job.status, job.conclusion);
 
@@ -259,13 +264,20 @@ export function compactJobs(
           Math.floor(Date.parse(step.started_at) / 1000) - baseSec,
         );
         const se = step.completed_at
-          ? Math.max(ss, Math.floor(Date.parse(step.completed_at) / 1000) - baseSec)
+          ? Math.max(
+              ss,
+              Math.floor(Date.parse(step.completed_at) / 1000) - baseSec,
+            )
           : ss;
         if (step.name.startsWith("Post ") && se - ss < 2) {
           continue;
         }
         const sc = encodeConclusion(step.status, step.conclusion);
-        steps.push(sc ? { n: step.name, s: ss, e: se, c: sc } : { n: step.name, s: ss, e: se });
+        steps.push(
+          sc
+            ? { n: step.name, s: ss, e: se, c: sc }
+            : { n: step.name, s: ss, e: se },
+        );
       }
 
       return jc
