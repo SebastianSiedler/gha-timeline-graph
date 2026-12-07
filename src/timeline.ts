@@ -1,28 +1,6 @@
-export interface GitHubStep {
-  name: string;
-  status: string;
-  conclusion: string | null;
-  number: number;
-  started_at: string | null;
-  completed_at: string | null;
-}
+import type { GitHubJob } from "./schema.ts";
 
-export interface GitHubJob {
-  id: number;
-  name: string;
-  html_url?: string;
-  status: string;
-  conclusion: string | null;
-  started_at: string | null;
-  completed_at: string | null;
-  workflow_name?: string;
-  steps?: GitHubStep[];
-}
-
-export interface GitHubJobsResponse {
-  total_count: number;
-  jobs: GitHubJob[];
-}
+export type { GitHubJob, GitHubJobsResponse, GitHubStep } from "./schema.ts";
 
 export type StepKind = "normal" | "crit" | "wait" | "failure" | "in_progress";
 
@@ -174,7 +152,7 @@ function findUpstreamByNeedsTiming(
 }
 
 export function buildTimeline(
-  rawJobs: GitHubJob[],
+  rawJobs: readonly GitHubJob[],
   options: { nowSec?: number; excludeJobName?: string } = {},
 ): TimelineModel {
   const nowSec = options.nowSec ?? Math.floor(Date.now() / 1000);

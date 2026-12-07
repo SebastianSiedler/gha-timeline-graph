@@ -1,9 +1,10 @@
 import {
   type CompactPayload,
   type CompactStep,
+  type GitHubJob,
+  type GitHubStep,
   parseCompactPayload,
 } from "./schema.ts";
-import type { GitHubJob, GitHubStep } from "./timeline.ts";
 
 export type { CompactJob, CompactPayload, CompactStep } from "./schema.ts";
 
@@ -164,7 +165,7 @@ export async function decodeCompactPayload(
 }
 
 export function compactJobs(
-  jobs: GitHubJob[],
+  jobs: readonly GitHubJob[],
   excludeJobName?: string,
 ): CompactPayload {
   const filtered = jobs.filter(

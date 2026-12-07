@@ -1,5 +1,4 @@
 import * as Schema from "effect/Schema";
-import type { GitHubJob } from "./timeline.ts";
 
 export const ThemeSchema = Schema.Literals(["dark", "light"]);
 export type ThemeName = Schema.Schema.Type<typeof ThemeSchema>;
@@ -37,7 +36,7 @@ export type CompactStep = Schema.Schema.Type<typeof CompactStepSchema>;
 export type CompactJob = Schema.Schema.Type<typeof CompactJobSchema>;
 export type CompactPayload = Schema.Schema.Type<typeof CompactPayloadSchema>;
 
-const GitHubStepSchema = Schema.Struct({
+export const GitHubStepSchema = Schema.Struct({
   name: Schema.String,
   status: Schema.String,
   conclusion: Schema.NullOr(Schema.String),
@@ -46,7 +45,7 @@ const GitHubStepSchema = Schema.Struct({
   completed_at: Schema.NullOr(Schema.String),
 });
 
-const GitHubJobSchema = Schema.Struct({
+export const GitHubJobSchema = Schema.Struct({
   id: Schema.Finite,
   name: Schema.String,
   html_url: Schema.optional(Schema.String),
@@ -58,9 +57,15 @@ const GitHubJobSchema = Schema.Struct({
   steps: Schema.optional(Schema.Array(GitHubStepSchema)),
 });
 
-const GitHubJobsEnvelopeSchema = Schema.Struct({
+export const GitHubJobsEnvelopeSchema = Schema.Struct({
   jobs: Schema.Array(GitHubJobSchema),
 });
+
+export type GitHubStep = Schema.Schema.Type<typeof GitHubStepSchema>;
+export type GitHubJob = Schema.Schema.Type<typeof GitHubJobSchema>;
+export type GitHubJobsResponse = Schema.Schema.Type<
+  typeof GitHubJobsEnvelopeSchema
+>;
 
 const GitHubJobsInputSchema = Schema.Union([
   Schema.Array(GitHubJobSchema),
@@ -71,13 +76,9 @@ export function parseCompactPayload(input: unknown): CompactPayload {
   return Schema.decodeUnknownSync(CompactPayloadSchema)(input);
 }
 
-export function parseGitHubJobsInput(input: unknown): GitHubJob[] {
+export function parseGitHubJobsInput(input: unknown): readonly GitHubJob[] {
   const decoded = Schema.decodeUnknownSync(GitHubJobsInputSchema)(input);
-  const rawJobs = "jobs" in decoded ? decoded.jobs : decoded;
-  return rawJobs.map((job) => ({
-    ...job,
-    steps: job.steps ? [...job.steps] : undefined,
-  }));
+  return "jobs" in decoded ? decoded.jobs : decoded;
 }
 
 export function parseTheme(raw: string | null): ThemeName {
