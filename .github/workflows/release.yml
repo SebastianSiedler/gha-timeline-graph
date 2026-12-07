@@ -17,7 +17,6 @@ jobs:
         id: release
         with:
           release-type: node
-          changelog-path: CHANGELOG.md
 
       - name: Update floating major tag (e.g. v1)
         if: ${{ steps.release.outputs.release_created == 'true' }}
