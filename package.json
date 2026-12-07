@@ -6,13 +6,21 @@
   "description": "Cloudflare Worker that renders duration-proportional pipeline timeline graphs & critical paths for GitHub Actions runs.",
   "scripts": {
     "dev": "wrangler dev",
-    "deploy": "wrangler deploy",
+    "infra:plan": "alchemy plan --stage production",
+    "infra:drift": "alchemy drift --stage production",
+    "deploy": "alchemy deploy --stage production --adopt",
     "typegen": "wrangler types",
     "typecheck": "tsc --noEmit",
     "test": "node --test src/**/*.test.ts"
   },
+  "dependencies": {
+    "effect": "^4.1.7"
+  },
   "devDependencies": {
+    "@alchemy.run/cloudflare": "2.0.0-beta.87",
+    "@effect/platform-node": "^4.1.7",
     "@types/node": "^26.6.11",
+    "alchemy": "2.0.0-beta.87",
     "typescript": "^7.0.2",
     "wrangler": "^4.171.0"
   }

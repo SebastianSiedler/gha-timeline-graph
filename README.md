@@ -93,16 +93,13 @@ pnpm typecheck
 pnpm dev
 ```
 
-Deploy to Cloudflare Workers:
+Deploy to Cloudflare Workers (via [Alchemy](https://alchemy.run)):
 
 ```bash
+pnpm infra:plan
 pnpm deploy
 ```
 
 ### Optional: Higher GitHub API Rate Limits
 
-Unauthenticated GitHub API requests are limited to 60 requests/hour per IP. To raise the limit to 5,000 requests/hour for public repositories, set a read-only personal access token (no repo scopes needed) as a Worker secret:
-
-```bash
-npx wrangler secret put GITHUB_TOKEN
-```
+Unauthenticated GitHub API requests are limited to 60 requests/hour per IP. To raise the limit to 5,000 requests/hour for public repositories, pass a read-only personal access token (`GITHUB_TOKEN`, no repo scopes needed) in your environment when deploying with Alchemy.
