@@ -1,5 +1,5 @@
 name: "GitHub Actions Timeline Graph"
-description: "Render a duration-proportional pipeline timeline & critical path SVG into $GITHUB_STEP_SUMMARY (works for both public and private repos)."
+description: "Render a duration-proportional pipeline timeline & critical path SVG into $GITHUB_STEP_SUMMARY."
 branding:
   icon: "bar-chart-2"
   color: "orange"

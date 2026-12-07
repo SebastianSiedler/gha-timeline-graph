@@ -31,7 +31,7 @@ Add a lightweight `summary` job to your workflow:
     permissions:
       actions: read
     steps:
-      - uses: SebastianSiedler/gha-timeline-graph@main
+      - uses: SebastianSiedler/gha-timeline-graph@v1
 ```
 
 ### Option 2: 2-line `curl` via `POST /encode` (no third-party Action needed)
