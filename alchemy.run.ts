@@ -4,6 +4,15 @@ import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
+import type { WorkerEnv } from "./src/index.ts";
+
+/**
+ * Compile-time contract: every optional binding declared on `WorkerEnv` in
+ * `src/index.ts` must match what `alchemy.run.ts` passes to the Worker.
+ */
+type DeclaredWorkerEnv = Partial<
+  Record<keyof WorkerEnv, Cloudflare.Workers.WorkerBindingResource>
+>;
 
 const readOptionalSecret = (name: string) =>
   Config.option(Config.Redacted(name)).pipe(
@@ -24,6 +33,9 @@ export default Alchemy.Stack(
     const isProduction = stage === "production";
 
     const githubToken = yield* readOptionalSecret("GITHUB_TOKEN");
+    const workerEnv: DeclaredWorkerEnv = {
+      ...(githubToken !== undefined ? { GITHUB_TOKEN: githubToken } : {}),
+    };
 
     const worker = yield* Cloudflare.Workers.Worker("TimelineGraph", {
       name: isProduction ? "gha-timeline-graph" : `gha-timeline-graph-${stage}`,
@@ -51,13 +63,7 @@ export default Alchemy.Stack(
           enabled: true,
         },
       },
-      ...(githubToken !== undefined
-        ? {
-            env: {
-              GITHUB_TOKEN: githubToken,
-            },
-          }
-        : {}),
+      ...(Object.keys(workerEnv).length > 0 ? { env: workerEnv } : {}),
     });
 
     return {
