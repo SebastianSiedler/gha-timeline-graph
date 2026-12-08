@@ -26,7 +26,7 @@ export type LandingPageProps = Schema.Schema.Type<
 >;
 
 export const SITE_TITLE =
-  "gha-timeline-graph — GitHub Actions Timeline & Critical Path";
+  "gha-timeline-graph — GitHub Actions Timeline, Critical Path";
 export const SITE_DESCRIPTION =
   "Duration-proportional GitHub Actions timelines, DAGs & critical-path SVGs for public and private repos. Zero storage.";
 
