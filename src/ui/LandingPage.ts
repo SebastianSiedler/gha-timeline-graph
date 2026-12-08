@@ -26,9 +26,9 @@ export type LandingPageProps = Schema.Schema.Type<
 >;
 
 export const SITE_TITLE =
-  "gha-timeline-graph — GitHub Actions Pipeline Timeline, DAG & Critical Path";
+  "gha-timeline-graph — GitHub Actions Timeline & Critical Path";
 export const SITE_DESCRIPTION =
-  "Render duration-proportional GitHub Actions pipeline timelines, Jenkins-style DAGs, and automatic critical-path SVGs for public and private repositories. Zero storage, open source.";
+  "Duration-proportional GitHub Actions timelines, DAGs & critical-path SVGs for public and private repos. Zero storage.";
 
 export function buildActionYamlSnippet(opts: RenderOptions): string {
   const withLines: string[] = [];
