@@ -1,3 +1,5 @@
+import * as Effect from "effect/Effect";
+import { BadRequestError, PayloadTooLargeError } from "./errors.ts";
 import {
   type CompactPayload,
   type CompactStep,
@@ -67,101 +69,163 @@ function bytesToBase64Url(bytes: Uint8Array): string {
     .replace(/=+$/, "");
 }
 
-async function readStreamWithLimit(
+function readStreamWithLimitEffect(
   stream: ReadableStream<Uint8Array>,
   maxBytes: number,
-): Promise<Uint8Array> {
-  const reader = stream.getReader();
-  const chunks: Uint8Array[] = [];
-  let total = 0;
+  limitMessage: string,
+): Effect.Effect<Uint8Array, BadRequestError | PayloadTooLargeError> {
+  return Effect.tryPromise({
+    try: async () => {
+      const reader = stream.getReader();
+      const chunks: Uint8Array[] = [];
+      let total = 0;
 
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) {
-      break;
-    }
-    total += value.byteLength;
-    if (total > maxBytes) {
-      await reader.cancel();
-      throw new Error("Decompressed payload exceeds size limit");
-    }
-    chunks.push(value);
-  }
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) {
+          break;
+        }
+        total += value.byteLength;
+        if (total > maxBytes) {
+          await reader.cancel();
+          throw new PayloadTooLargeError({ message: limitMessage });
+        }
+        chunks.push(value);
+      }
 
-  const out = new Uint8Array(total);
-  let offset = 0;
-  for (const chunk of chunks) {
-    out.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  return out;
+      const out = new Uint8Array(total);
+      let offset = 0;
+      for (const chunk of chunks) {
+        out.set(chunk, offset);
+        offset += chunk.byteLength;
+      }
+      return out;
+    },
+    catch: (cause) =>
+      cause instanceof PayloadTooLargeError
+        ? cause
+        : new BadRequestError({
+            message: "Failed to decompress or read stream payload",
+            cause,
+          }),
+  });
 }
 
-export async function encodeCompactPayload(
+export function encodeCompactPayloadEffect(
   payload: CompactPayload,
-): Promise<string> {
-  const jsonBytes = new TextEncoder().encode(JSON.stringify(payload));
-  const stream = new Blob([jsonBytes])
-    .stream()
-    .pipeThrough(new CompressionStream("deflate-raw"));
-  const compressed = await readStreamWithLimit(stream, MAX_DECOMPRESSED_BYTES);
-  return bytesToBase64Url(compressed);
+): Effect.Effect<string, BadRequestError | PayloadTooLargeError> {
+  return Effect.gen(function* () {
+    const jsonBytes = new TextEncoder().encode(JSON.stringify(payload));
+    const stream = new Blob([jsonBytes])
+      .stream()
+      .pipeThrough(new CompressionStream("deflate-raw"));
+    const compressed = yield* readStreamWithLimitEffect(
+      stream,
+      MAX_DECOMPRESSED_BYTES,
+      "Compressed payload exceeds size limit",
+    );
+    return bytesToBase64Url(compressed);
+  });
 }
 
-export async function decodeCompactPayload(
+export function decodeCompactPayloadEffect(
   encoded: string,
-): Promise<GitHubJob[]> {
-  if (!encoded || encoded.length > MAX_ENCODED_LENGTH) {
-    throw new Error("Invalid or oversized payload parameter");
-  }
+): Effect.Effect<GitHubJob[], BadRequestError | PayloadTooLargeError> {
+  return Effect.gen(function* () {
+    if (!encoded) {
+      return yield* new BadRequestError({
+        message: "Missing required query parameter: d",
+      });
+    }
+    if (encoded.length > MAX_ENCODED_LENGTH) {
+      return yield* new PayloadTooLargeError({
+        message: "Encoded payload parameter exceeds maximum length",
+      });
+    }
 
-  const compressed = base64UrlToBytes(encoded);
-  const copy = new Uint8Array(compressed.byteLength);
-  copy.set(compressed);
-  const stream = new Blob([copy])
-    .stream()
-    .pipeThrough(new DecompressionStream("deflate-raw"));
-  const rawBytes = await readStreamWithLimit(stream, MAX_DECOMPRESSED_BYTES);
-  const parsed: unknown = JSON.parse(new TextDecoder().decode(rawBytes));
-  const payload = parseCompactPayload(parsed);
-  const workflowName = payload.w.length > 0 ? payload.w : "Workflow";
-
-  return payload.j.map((job, jobIdx): GitHubJob => {
-    const jobState = decodeConclusion(job.c);
-    const steps: GitHubStep[] = job.t.map((step, stepIdx): GitHubStep => {
-      const stepState = decodeConclusion(step.c);
-      const startSec = Math.max(0, step.s);
-      const endSec = Math.max(startSec, step.e);
-      return {
-        name: step.n || "Step",
-        status: stepState.status,
-        conclusion: stepState.conclusion,
-        number: stepIdx + 1,
-        started_at: new Date(BASE_EPOCH_MS + startSec * 1000).toISOString(),
-        completed_at:
-          stepState.status === "completed"
-            ? new Date(BASE_EPOCH_MS + endSec * 1000).toISOString()
-            : null,
-      };
+    const compressed = yield* Effect.try({
+      try: () => base64UrlToBytes(encoded),
+      catch: (cause) =>
+        new BadRequestError({
+          message: "Invalid base64url payload parameter",
+          cause,
+        }),
     });
 
-    const jobStart = Math.max(0, job.s);
-    const jobEnd = Math.max(jobStart, job.e);
+    const copy = new Uint8Array(compressed.byteLength);
+    copy.set(compressed);
+    const stream = new Blob([copy])
+      .stream()
+      .pipeThrough(new DecompressionStream("deflate-raw"));
 
-    return {
-      id: jobIdx + 1,
-      name: job.n || `Job ${jobIdx + 1}`,
-      workflow_name: workflowName,
-      status: jobState.status,
-      conclusion: jobState.conclusion,
-      started_at: new Date(BASE_EPOCH_MS + jobStart * 1000).toISOString(),
-      completed_at:
-        jobState.status === "completed"
-          ? new Date(BASE_EPOCH_MS + jobEnd * 1000).toISOString()
-          : null,
-      steps,
-    };
+    const rawBytes = yield* readStreamWithLimitEffect(
+      stream,
+      MAX_DECOMPRESSED_BYTES,
+      "Decompressed payload exceeds size limit",
+    );
+
+    const parsed = yield* Effect.try({
+      try: () => JSON.parse(new TextDecoder().decode(rawBytes)) as unknown,
+      catch: (cause) =>
+        new BadRequestError({ message: "Malformed JSON in payload", cause }),
+    });
+
+    const payload = yield* Effect.try({
+      try: () => parseCompactPayload(parsed),
+      catch: (cause) =>
+        new BadRequestError({
+          message: "Payload failed schema validation",
+          cause,
+        }),
+    });
+
+    const workflowName = payload.w.length > 0 ? payload.w : "Workflow";
+
+    return payload.j.map((job, jobIdx): GitHubJob => {
+      const jobState = decodeConclusion(job.c);
+      const steps: GitHubStep[] = job.t.map((step, stepIdx): GitHubStep => {
+        const stepState = decodeConclusion(step.c);
+        const startSec = Math.max(0, step.s);
+        const endSec = Math.max(startSec, step.e);
+        return {
+          name: step.n || "Step",
+          status: stepState.status,
+          conclusion: stepState.conclusion,
+          number: stepIdx + 1,
+          started_at: new Date(BASE_EPOCH_MS + startSec * 1000).toISOString(),
+          completed_at:
+            stepState.status === "completed"
+              ? new Date(BASE_EPOCH_MS + endSec * 1000).toISOString()
+              : null,
+        };
+      });
+
+      const jobStart = Math.max(0, job.s);
+      const jobEnd = Math.max(jobStart, job.e);
+
+      return {
+        id: jobIdx + 1,
+        name: job.n || `Job ${jobIdx + 1}`,
+        workflow_name: workflowName,
+        status: jobState.status,
+        conclusion: jobState.conclusion,
+        started_at: new Date(BASE_EPOCH_MS + jobStart * 1000).toISOString(),
+        completed_at:
+          jobState.status === "completed"
+            ? new Date(BASE_EPOCH_MS + jobEnd * 1000).toISOString()
+            : null,
+        steps,
+      };
+    });
   });
+}
+
+export function encodeCompactPayload(payload: CompactPayload): Promise<string> {
+  return Effect.runPromise(encodeCompactPayloadEffect(payload));
+}
+
+export function decodeCompactPayload(encoded: string): Promise<GitHubJob[]> {
+  return Effect.runPromise(decodeCompactPayloadEffect(encoded));
 }
 
 export function compactJobs(
