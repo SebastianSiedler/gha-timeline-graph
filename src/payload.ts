@@ -193,10 +193,9 @@ export function decodeCompactPayloadEffect(
           conclusion: stepState.conclusion,
           number: stepIdx + 1,
           started_at: new Date(BASE_EPOCH_MS + startSec * 1000).toISOString(),
-          completed_at:
-            stepState.status === "completed"
-              ? new Date(BASE_EPOCH_MS + endSec * 1000).toISOString()
-              : null,
+          // Preserve snapshot end offset even for in_progress steps so elapsed duration
+          // stays frozen at capture time instead of drifting to current wall-clock time.
+          completed_at: new Date(BASE_EPOCH_MS + endSec * 1000).toISOString(),
         };
       });
 
@@ -210,10 +209,7 @@ export function decodeCompactPayloadEffect(
         status: jobState.status,
         conclusion: jobState.conclusion,
         started_at: new Date(BASE_EPOCH_MS + jobStart * 1000).toISOString(),
-        completed_at:
-          jobState.status === "completed"
-            ? new Date(BASE_EPOCH_MS + jobEnd * 1000).toISOString()
-            : null,
+        completed_at: new Date(BASE_EPOCH_MS + jobEnd * 1000).toISOString(),
         steps,
       };
     });
@@ -231,6 +227,7 @@ export function decodeCompactPayload(encoded: string): Promise<GitHubJob[]> {
 export function compactJobs(
   jobs: readonly GitHubJob[],
   excludeJobName?: string,
+  nowSec = Math.floor(Date.now() / 1000),
 ): CompactPayload {
   const filtered = jobs.filter(
     (j) =>
@@ -263,7 +260,7 @@ export function compactJobs(
             js,
             Math.floor(Date.parse(job.completed_at) / 1000) - baseSec,
           )
-        : js;
+        : Math.max(js, nowSec - baseSec);
       const jc = encodeConclusion(job.status, job.conclusion);
 
       const steps: CompactStep[] = [];
@@ -287,7 +284,7 @@ export function compactJobs(
               ss,
               Math.floor(Date.parse(step.completed_at) / 1000) - baseSec,
             )
-          : ss;
+          : Math.max(ss, nowSec - baseSec);
         if (step.name.startsWith("Post ") && se - ss < 2) {
           continue;
         }
