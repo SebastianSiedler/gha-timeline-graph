@@ -42,7 +42,14 @@ function groupJobIntoStages(job: TimelineJob): TimelineStep[][] {
   const groups: TimelineStep[][] = [];
   for (const step of sorted) {
     const lastGroup = groups[groups.length - 1];
-    if (lastGroup && Math.abs(step.startSec - lastGroup[0].startSec) <= 1) {
+    const lastGroupMaxEnd = lastGroup
+      ? Math.max(...lastGroup.map((s) => s.endSec))
+      : -1;
+    const startedTogether =
+      lastGroup !== undefined &&
+      Math.abs(step.startSec - lastGroup[0].startSec) <= 1;
+    const actuallyOverlaps = step.startSec < lastGroupMaxEnd;
+    if (startedTogether && actuallyOverlaps) {
       lastGroup.push(step);
     } else {
       groups.push([step]);
