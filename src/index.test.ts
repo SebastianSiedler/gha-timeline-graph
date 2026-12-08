@@ -388,4 +388,25 @@ describe("Worker HTTP routes", () => {
       globalThis.fetch = originalFetch;
     }
   });
+
+  it("serves /og.png as PNG and wires og:image on landing HTML", async () => {
+    const ogRes = await worker.fetch(
+      new Request("https://example.test/og.png"),
+      {},
+      fakeCtx,
+    );
+    assert.equal(ogRes.status, 200);
+    assert.equal(ogRes.headers.get("content-type"), "image/png");
+    const bytes = new Uint8Array(await ogRes.arrayBuffer());
+    // PNG magic bytes: 89 50 4E 47
+    assert.deepEqual(Array.from(bytes.slice(0, 4)), [0x89, 0x50, 0x4e, 0x47]);
+
+    const landingRes = await worker.fetch(
+      new Request("https://example.test/"),
+      {},
+      fakeCtx,
+    );
+    const html = await landingRes.text();
+    assert.ok(html.includes('content="https://example.test/og.png"'));
+  });
 });
