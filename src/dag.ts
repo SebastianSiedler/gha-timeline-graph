@@ -263,11 +263,12 @@ export function renderDagSvg(
   const TITLE_H = 54;
   const PAD_X = 36;
   const PAD_BOTTOM = 28;
-  const COL_W = 148;
+  const BOX_HALF = 76;
+  const BRIDGE_W = 28;
+  const TERMINAL_STEM = 34;
+  const COL_W = BOX_HALF * 2 + BRIDGE_W;
   const NODE_ROW_H = 62;
   const TRACK_GAP = 32;
-  const START_OFFSET = 58;
-  const END_OFFSET = 58;
 
   if (dag.stages.length === 0) {
     const W = 1040;
@@ -292,15 +293,12 @@ export function renderDagSvg(
     cursorY += height + TRACK_GAP;
   }
 
-  const contentRight =
-    PAD_X + START_OFFSET + dag.maxCol * COL_W + COL_W / 2 + END_OFFSET + PAD_X;
-  const WIDTH = Math.max(920, Math.round(contentRight));
-  const HEIGHT = Math.max(180, cursorY - TRACK_GAP + PAD_BOTTOM);
-
   const startX = PAD_X + 12;
-  const endX = WIDTH - PAD_X - 12;
-  const colCenterX = (col: number): number =>
-    PAD_X + START_OFFSET + col * COL_W + COL_W / 2;
+  const firstColX = startX + TERMINAL_STEM + BOX_HALF;
+  const colCenterX = (col: number): number => firstColX + col * COL_W;
+  const endX = colCenterX(dag.maxCol) + BOX_HALF + TERMINAL_STEM;
+  const WIDTH = Math.max(920, Math.round(endX + PAD_X + 12));
+  const HEIGHT = Math.max(180, cursorY - TRACK_GAP + PAD_BOTTOM);
 
   interface NodePos {
     step: TimelineStep;
@@ -377,29 +375,115 @@ export function renderDagSvg(
     "</g>",
   ];
 
-  // Draw rail connections behind nodes (Jenkins Blue Ocean fan-out / fan-in style)
-  const drawCurve = (
+  // Orthogonal rounded-elbow rail builders (Jenkins / Cloudflare style)
+  const CORNER_R = 10;
+
+  const elbowPath = (
     x1: number,
     y1: number,
     x2: number,
     y2: number,
-    isCrit: boolean,
-    dashed = false,
-  ): void => {
-    const midX = (x1 + x2) / 2;
+    midX = (x1 + x2) / 2,
+  ): string => {
+    const dy = y2 - y1;
+    if (Math.abs(dy) < 0.5) {
+      return `M ${x1.toFixed(1)} ${y1.toFixed(1)} L ${x2.toFixed(1)} ${y2.toFixed(1)}`;
+    }
+    const sy = Math.sign(dy);
+    const r = Math.min(
+      CORNER_R,
+      Math.abs(dy) / 2,
+      Math.abs(midX - x1),
+      Math.abs(x2 - midX),
+    );
+    return [
+      `M ${x1.toFixed(1)} ${y1.toFixed(1)}`,
+      `L ${(midX - r).toFixed(1)} ${y1.toFixed(1)}`,
+      `Q ${midX.toFixed(1)} ${y1.toFixed(1)}, ${midX.toFixed(1)} ${(y1 + sy * r).toFixed(1)}`,
+      `L ${midX.toFixed(1)} ${(y2 - sy * r).toFixed(1)}`,
+      `Q ${midX.toFixed(1)} ${y2.toFixed(1)}, ${(midX + r).toFixed(1)} ${y2.toFixed(1)}`,
+      `L ${x2.toFixed(1)} ${y2.toFixed(1)}`,
+    ].join(" ");
+  };
+
+  const fanInPath = (
+    x1: number,
+    y1: number,
+    joinX: number,
+    hubY: number,
+    endX: number,
+  ): string => {
+    const dy = hubY - y1;
+    if (Math.abs(dy) < 0.5) {
+      return `M ${x1.toFixed(1)} ${y1.toFixed(1)} L ${endX.toFixed(1)} ${hubY.toFixed(1)}`;
+    }
+    const sy = Math.sign(dy);
+    const r = Math.min(
+      CORNER_R,
+      Math.abs(dy) / 2,
+      Math.abs(joinX - x1),
+      Math.abs(endX - joinX),
+    );
+    return [
+      `M ${x1.toFixed(1)} ${y1.toFixed(1)}`,
+      `L ${(joinX - r).toFixed(1)} ${y1.toFixed(1)}`,
+      `Q ${joinX.toFixed(1)} ${y1.toFixed(1)}, ${joinX.toFixed(1)} ${(y1 + sy * r).toFixed(1)}`,
+      `L ${joinX.toFixed(1)} ${(hubY - sy * r).toFixed(1)}`,
+      `Q ${joinX.toFixed(1)} ${hubY.toFixed(1)}, ${(joinX + r).toFixed(1)} ${hubY.toFixed(1)}`,
+      `L ${endX.toFixed(1)} ${hubY.toFixed(1)}`,
+    ].join(" ");
+  };
+
+  const fanOutPath = (
+    startXHub: number,
+    splitX: number,
+    hubY: number,
+    x2: number,
+    y2: number,
+  ): string => {
+    const dy = y2 - hubY;
+    if (Math.abs(dy) < 0.5) {
+      return `M ${startXHub.toFixed(1)} ${hubY.toFixed(1)} L ${x2.toFixed(1)} ${y2.toFixed(1)}`;
+    }
+    const sy = Math.sign(dy);
+    const r = Math.min(
+      CORNER_R,
+      Math.abs(dy) / 2,
+      Math.abs(splitX - startXHub),
+      Math.abs(x2 - splitX),
+    );
+    return [
+      `M ${startXHub.toFixed(1)} ${hubY.toFixed(1)}`,
+      `L ${(splitX - r).toFixed(1)} ${hubY.toFixed(1)}`,
+      `Q ${splitX.toFixed(1)} ${hubY.toFixed(1)}, ${splitX.toFixed(1)} ${(hubY + sy * r).toFixed(1)}`,
+      `L ${splitX.toFixed(1)} ${(y2 - sy * r).toFixed(1)}`,
+      `Q ${splitX.toFixed(1)} ${y2.toFixed(1)}, ${(splitX + r).toFixed(1)} ${y2.toFixed(1)}`,
+      `L ${x2.toFixed(1)} ${y2.toFixed(1)}`,
+    ].join(" ");
+  };
+
+  const normalRails: string[] = [];
+  const critRails: string[] = [];
+  const pushRail = (d: string, isCrit: boolean, dashed = false): void => {
     const stroke = isCrit ? p.critStroke : p.rail;
     const width = isCrit ? 2.25 : 1.75;
     const dashAttr = dashed ? ' stroke-dasharray="5 3"' : "";
-    parts.push(
-      `<path d="M ${x1.toFixed(1)} ${y1.toFixed(1)} C ${midX.toFixed(1)} ${y1.toFixed(1)}, ${midX.toFixed(1)} ${y2.toFixed(1)}, ${x2.toFixed(1)} ${y2.toFixed(1)}" fill="none" stroke="${stroke}" stroke-width="${width}"${dashAttr} />`,
-    );
+    const el = `<path d="${d}" fill="none" stroke="${stroke}" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round"${dashAttr} />`;
+    if (isCrit) {
+      critRails.push(el);
+    } else {
+      normalRails.push(el);
+    }
   };
 
-  // Start terminal -> entry stages
+  // Start terminal -> entry stages (vertical rail at cx - BOX_HALF for exact symmetry)
   for (const stageId of dag.entryStageIds) {
     const nodes = stageNodes.get(stageId) ?? [];
     for (const n of nodes) {
-      drawCurve(startX, terminalY, n.cx, n.cy, n.step.kind === "crit");
+      pushRail(
+        elbowPath(startX, terminalY, n.cx, n.cy, n.cx - BOX_HALF),
+        n.step.kind === "crit",
+      );
     }
   }
 
@@ -411,7 +495,7 @@ export function renderDagSvg(
     );
   }
 
-  // Stage -> Stage rails via clean midpoint hub (avoids M*N spaghetti)
+  // Stage -> Stage rails via shared vertical trunk at midX (orthogonal rounded elbows)
   for (const edge of dag.edges) {
     const fromNodes = stageNodes.get(edge.fromStageId) ?? [];
     const toNodes = stageNodes.get(edge.toStageId) ?? [];
@@ -428,46 +512,52 @@ export function renderDagSvg(
     const hubY = edge.crossJob || isMerge ? toY : (fromY + toY) / 2;
 
     if (fromNodes.length === 1 && toNodes.length === 1) {
-      drawCurve(
-        fromNodes[0].cx,
-        fromNodes[0].cy,
-        toNodes[0].cx,
-        toNodes[0].cy,
+      pushRail(
+        elbowPath(
+          fromNodes[0].cx,
+          fromNodes[0].cy,
+          toNodes[0].cx,
+          toNodes[0].cy,
+          midX,
+        ),
         edge.isCritical,
         edge.crossJob,
       );
       continue;
     }
 
+    const joinX = fromNodes.length > 1 ? fromX + BOX_HALF : midX;
+    const splitX = toNodes.length > 1 ? toX - BOX_HALF : midX;
+
     for (const f of fromNodes) {
-      drawCurve(
-        f.cx,
-        f.cy,
-        midX,
-        hubY,
+      pushRail(
+        fanInPath(f.cx, f.cy, joinX, hubY, midX),
         edge.isCritical && f.step.kind === "crit",
         edge.crossJob,
       );
     }
     for (const t of toNodes) {
-      drawCurve(
-        midX,
-        hubY,
-        t.cx,
-        t.cy,
+      pushRail(
+        fanOutPath(midX, splitX, hubY, t.cx, t.cy),
         edge.isCritical && t.step.kind === "crit",
         edge.crossJob,
       );
     }
   }
 
-  // Exit stages -> End terminal
+  // Exit stages -> End terminal (vertical rail at cx + BOX_HALF for exact symmetry)
   for (const stageId of dag.exitStageIds) {
     const nodes = stageNodes.get(stageId) ?? [];
     for (const n of nodes) {
-      drawCurve(n.cx, n.cy, endX, terminalY, n.step.kind === "crit");
+      pushRail(
+        elbowPath(n.cx, n.cy, endX, terminalY, n.cx + BOX_HALF),
+        n.step.kind === "crit",
+      );
     }
   }
+
+  // Render normal rails first, then critical-path rails on top
+  parts.push(...normalRails, ...critRails);
 
   // Start & End terminal dots
   parts.push(
