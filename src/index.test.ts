@@ -109,6 +109,16 @@ describe("Worker HTTP routes", () => {
     assert.equal(sitemapRes.status, 200);
     const sitemap = await sitemapRes.text();
     assert.ok(sitemap.includes("<loc>https://example.test/</loc>"));
+
+    const faviconRes = await worker.fetch(
+      new Request("https://example.test/favicon.ico"),
+      {},
+      fakeCtx,
+    );
+    assert.equal(faviconRes.status, 200);
+    assert.ok(
+      faviconRes.headers.get("content-type")?.includes("image/svg+xml"),
+    );
   });
 
   it("returns 404 for unknown paths and 405 for unsupported methods", async () => {
