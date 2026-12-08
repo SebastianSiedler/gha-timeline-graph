@@ -41,7 +41,7 @@ export function parseRenderOptions(
 
 export function buildRenderQuery(
   opts: RenderOptions,
-  extra: { d?: string; includeDefaults?: boolean } = {},
+  extra: { d?: string | undefined; includeDefaults?: boolean } = {},
 ): string {
   const q = new URLSearchParams();
   if (extra.d) {

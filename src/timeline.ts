@@ -23,7 +23,7 @@ export interface TimelineStep {
 export interface TimelineJob {
   id: number;
   name: string;
-  htmlUrl?: string;
+  htmlUrl?: string | undefined;
   status: string;
   conclusion: string | null;
   startSec: number;
@@ -407,9 +407,9 @@ function buildCriticalLinks(
 export function buildTimeline(
   rawJobs: readonly GitHubJob[],
   options: {
-    nowSec?: number;
-    excludeJobName?: string;
-    showWaits?: boolean;
+    nowSec?: number | undefined;
+    excludeJobName?: string | undefined;
+    showWaits?: boolean | undefined;
   } = {},
 ): TimelineModel {
   const nowSec = options.nowSec ?? Math.floor(Date.now() / 1000);

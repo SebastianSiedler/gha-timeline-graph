@@ -54,4 +54,34 @@ describe("Jenkins-style DAG layout", () => {
     const svg = renderDagSvg(model);
     assert.ok(svg.includes("No completed"));
   });
+
+  it("keeps symmetric left/right rail clearance around outer columns and dims non-critical nodes in criticalOnly mode", () => {
+    const jobs = compactPayloadToJobs(EXAMPLE_PAYLOAD);
+    const model = buildTimeline(jobs, { showWaits: false });
+    const svg = renderSvg(model, {
+      theme: "dark",
+      mode: "dag",
+      criticalOnly: true,
+    });
+
+    assert.ok(svg.includes('opacity="0.22"'));
+    assert.ok(svg.includes('stroke-opacity="0.22"'));
+
+    // Extract start/end terminal circles and verify symmetric spacing to outer node centers
+    const terminalMatches = [
+      ...svg.matchAll(/<circle cx="(\d+(?:\.\d+)?)" cy="[\d.]+" r="5"/g),
+    ].map((m) => Number(m[1]));
+    assert.equal(terminalMatches.length, 2);
+    const [startX, endX] = terminalMatches;
+
+    const nodeXs = [
+      ...svg.matchAll(/<circle cx="(\d+(?:\.\d+)?)" cy="[\d.]+" r="11"/g),
+    ].map((m) => Number(m[1]));
+    const minNodeX = Math.min(...nodeXs);
+    const maxNodeX = Math.max(...nodeXs);
+
+    // Both Start->firstCol and lastCol->End must be equal (110px = BOX_HALF 76 + STEM 34)
+    assert.equal(minNodeX - startX, endX - maxNodeX);
+    assert.ok(minNodeX - startX >= 100);
+  });
 });
