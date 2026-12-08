@@ -141,8 +141,10 @@ export function SiteFooter<M>(h: Html.H<M>) {
     );
 }
 
-export const FAVICON_DATA_URI =
-  "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230d1117'/%3E%3Crect x='5' y='7' width='11' height='5' rx='2.5' fill='%233fb950'/%3E%3Crect x='11' y='14' width='16' height='5' rx='2.5' fill='%23f0883e'/%3E%3Crect x='7' y='21' width='12' height='5' rx='2.5' fill='%2358a6ff'/%3E%3C/svg%3E";
+export const FAVICON_SVG =
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="7" fill="#0d1117"/><rect x="5" y="7" width="11" height="5" rx="2.5" fill="#3fb950"/><rect x="11" y="14" width="16" height="5" rx="2.5" fill="#f0883e"/><rect x="7" y="21" width="12" height="5" rx="2.5" fill="#58a6ff"/></svg>';
+
+export const FAVICON_DATA_URI = `data:image/svg+xml,${encodeURIComponent(FAVICON_SVG)}`;
 
 export const SVG_SLOT_MARKER = "<!--__GHA_GRAPH_SVG__-->";
 

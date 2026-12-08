@@ -22,6 +22,7 @@ import {
 import { parseEncodeFormat, parseGitHubJobsInput } from "./schema.ts";
 import { renderSvg } from "./svg.ts";
 import { buildTimeline, type GitHubJob } from "./timeline.ts";
+import { FAVICON_SVG } from "./ui/shared.ts";
 
 export interface WorkerEnv {
   GITHUB_TOKEN?: string;
@@ -411,6 +412,17 @@ function routeRequest(
   if (request.method !== "GET" && request.method !== "HEAD") {
     return Effect.fail(
       new MethodNotAllowedError({ message: "Method Not Allowed" }),
+    );
+  }
+
+  if (url.pathname === "/favicon.ico") {
+    return Effect.succeed(
+      new Response(FAVICON_SVG, {
+        headers: {
+          "Content-Type": "image/svg+xml; charset=utf-8",
+          "Cache-Control": "public, max-age=86400",
+        },
+      }),
     );
   }
 
