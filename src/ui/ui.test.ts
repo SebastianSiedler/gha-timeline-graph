@@ -16,7 +16,11 @@ describe("Effect UI components (HtmlScene)", () => {
         criticalOnly: true,
       });
 
-      s.expect(HtmlLocator.role("heading", { name: "gha-timeline-graph" }))
+      s.expect(
+        HtmlLocator.role("heading", {
+          name: "See what actually bottlenecks your GitHub Actions.",
+        }),
+      )
         .toExist()
         .expect(HtmlLocator.role("link", { name: "Timeline" }))
         .toHaveAttribute(

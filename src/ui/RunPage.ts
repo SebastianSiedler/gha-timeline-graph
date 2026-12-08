@@ -8,7 +8,7 @@ import {
 } from "../options.ts";
 import { RenderModeSchema, type ThemeName, ThemeSchema } from "../schema.ts";
 import { formatDuration } from "../timeline.ts";
-import { ModeSwitcher, PAGE_PALETTES } from "./shared.ts";
+import { FAVICON_DATA_URI, ModeSwitcher, PAGE_PALETTES } from "./shared.ts";
 
 export const CriticalRowSchema = Schema.Struct({
   index: Schema.Number,
@@ -46,11 +46,25 @@ export const RunPage = Html.component({
   init: () => null,
   update: ($) => $.model,
   head: ({ props }) => {
-    const title =
-      props.owner && props.repo && props.runId
-        ? `${props.workflowName} #${props.runId} — ${props.owner}/${props.repo}`
-        : `${props.workflowName} — Pipeline Timeline`;
-    return [Head.title(title), HtmlHead.lang("en")];
+    const isPublic = Boolean(props.owner && props.repo && props.runId);
+    const title = isPublic
+      ? `${props.workflowName} #${props.runId} — ${props.owner}/${props.repo}`
+      : `${props.workflowName} — Pipeline Timeline`;
+    const description = `Pipeline timeline & critical path for ${props.workflowName} (${formatDuration(props.criticalActiveSec)} active / ${formatDuration(props.totalWallSec)} wall).`;
+    return [
+      Head.title(title),
+      HtmlHead.lang("en"),
+      HtmlHead.meta({ name: "description", content: description }),
+      HtmlHead.meta({
+        name: "robots",
+        content: isPublic ? "index,follow" : "noindex,nofollow",
+      }),
+      HtmlHead.link({
+        rel: "icon",
+        type: "image/svg+xml",
+        href: FAVICON_DATA_URI,
+      }),
+    ];
   },
   view: (h) => {
     const {
@@ -130,6 +144,7 @@ export const RunPage = Html.component({
             ModeSwitcher(h, opts.mode, (mode) => hrefFor({ mode })),
             h.a
               .attr("href", hrefFor({ criticalOnly: !opts.criticalOnly }))
+              .attr("data-replace", "true")
               .class("btn")
               .children(
                 opts.criticalOnly
@@ -138,10 +153,12 @@ export const RunPage = Html.component({
               ),
             h.a
               .attr("href", hrefFor({ showWaits: !opts.showWaits }))
+              .attr("data-replace", "true")
               .class("btn")
               .children(opts.showWaits ? "Hide wait steps" : "Show wait steps"),
             h.a
               .attr("href", hrefFor({ theme: nextTheme }))
+              .attr("data-replace", "true")
               .class("btn")
               .children(isLight ? "Dark mode" : "Light mode"),
             h.a
