@@ -1,5 +1,4 @@
-import { Head } from "@effect/ui";
-import { Html, HtmlHead } from "@effect/ui/html";
+import { Html } from "@effect/ui/html";
 import * as Schema from "effect/Schema";
 import {
   buildRenderQuery,
@@ -9,7 +8,6 @@ import {
 import { RenderModeSchema, type ThemeName, ThemeSchema } from "../schema.ts";
 import { formatDuration } from "../timeline.ts";
 import {
-  FAVICON_DATA_URI,
   ModeSwitcher,
   PAGE_PALETTES,
   SegmentedLinks,
@@ -52,46 +50,6 @@ export const RunPage = Html.component({
 }).make({
   init: () => null,
   update: ($) => $.model,
-  head: ({ props }) => {
-    const isPublic = Boolean(props.owner && props.repo && props.runId);
-    const title = isPublic
-      ? `${props.workflowName} #${props.runId} — ${props.owner}/${props.repo}`
-      : `${props.workflowName} — Pipeline Timeline`;
-    const description = `Pipeline timeline & critical path for ${props.workflowName} (${formatDuration(props.criticalActiveSec)} active / ${formatDuration(props.totalWallSec)} wall).`;
-    const ogImage = `${props.origin}/og.png`;
-    return [
-      Head.title(title),
-      HtmlHead.lang("en"),
-      HtmlHead.meta({ name: "description", content: description }),
-      HtmlHead.meta({
-        name: "robots",
-        content: isPublic ? "index,follow" : "noindex,nofollow",
-      }),
-      ...(isPublic
-        ? [
-            HtmlHead.meta({ property: "og:type", content: "website" }),
-            HtmlHead.meta({ property: "og:title", content: title }),
-            HtmlHead.meta({ property: "og:description", content: description }),
-            HtmlHead.meta({ property: "og:image", content: ogImage }),
-            HtmlHead.meta({
-              name: "twitter:card",
-              content: "summary_large_image",
-            }),
-            HtmlHead.meta({ name: "twitter:title", content: title }),
-            HtmlHead.meta({
-              name: "twitter:description",
-              content: description,
-            }),
-            HtmlHead.meta({ name: "twitter:image", content: ogImage }),
-          ]
-        : []),
-      HtmlHead.link({
-        rel: "icon",
-        type: "image/svg+xml",
-        href: FAVICON_DATA_URI,
-      }),
-    ];
-  },
   view: (h) => {
     const {
       workflowName,

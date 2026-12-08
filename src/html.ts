@@ -13,9 +13,11 @@ import {
   LANDING_EXTRA_CSS,
   LANDING_SCRIPT,
   LandingPage,
+  SITE_DESCRIPTION,
+  SITE_TITLE,
 } from "./ui/LandingPage.ts";
 import { RUN_PAGE_SCRIPT, RunPage, runPageExtraCss } from "./ui/RunPage.ts";
-import { renderDocument } from "./ui/shared.ts";
+import { REPO_URL, renderDocument } from "./ui/shared.ts";
 
 export function renderLandingHtmlEffect(
   origin: string,
@@ -43,7 +45,30 @@ export function renderLandingHtmlEffect(
       ...opts,
     });
 
+    const canonicalUrl = `${origin}/`;
     return renderDocument(rendered, {
+      head: {
+        title: SITE_TITLE,
+        description: SITE_DESCRIPTION,
+        canonicalUrl,
+        themeColor: "#0d1117",
+        ogImage: `${origin}/og.png`,
+        jsonLd: {
+          "@context": "https://schema.org",
+          "@type": "SoftwareApplication",
+          name: "gha-timeline-graph",
+          applicationCategory: "DeveloperApplication",
+          operatingSystem: "Any",
+          description: SITE_DESCRIPTION,
+          url: canonicalUrl,
+          codeRepository: REPO_URL,
+          offers: {
+            "@type": "Offer",
+            price: "0",
+            priceCurrency: "USD",
+          },
+        },
+      },
       theme: "dark",
       svg,
       extraCss: LANDING_EXTRA_CSS,
@@ -106,7 +131,25 @@ export function renderRunHtmlEffect(
       criticalRows,
     });
 
+    const isPublic = Boolean(params.owner && params.repo && params.runId);
+    const title = isPublic
+      ? `${model.workflowName} #${params.runId} — ${params.owner}/${params.repo}`
+      : `${model.workflowName} — Pipeline Timeline`;
+    const description = `Pipeline timeline & critical path for ${model.workflowName} (${formatDuration(model.criticalActiveSec)} active / ${formatDuration(model.totalWallSec)} wall).`;
+    const canonicalUrl =
+      params.owner && params.repo && params.runId
+        ? `${params.origin}/${encodeURIComponent(params.owner)}/${encodeURIComponent(params.repo)}/runs/${encodeURIComponent(params.runId)}`
+        : undefined;
+
     return renderDocument(rendered, {
+      head: {
+        title,
+        description,
+        robots: isPublic ? "index,follow" : "noindex,nofollow",
+        themeColor: opts.theme === "light" ? "#ffffff" : "#0d1117",
+        ...(canonicalUrl ? { canonicalUrl } : {}),
+        ...(isPublic ? { ogImage: `${params.origin}/og.png` } : {}),
+      },
       theme: opts.theme,
       svg,
       extraCss: runPageExtraCss(opts.theme),

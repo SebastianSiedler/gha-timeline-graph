@@ -1,10 +1,87 @@
 import type { Html, HtmlServer } from "@effect/ui/html";
 import type { RenderMode, ThemeName } from "../schema.ts";
 
+export const SITE_NAME = "gha-timeline-graph";
 export const REPO_URL =
   "https://github.com/SebastianSiedler/gha-timeline-graph";
 export const MARKETPLACE_URL =
   "https://github.com/marketplace/actions/github-actions-timeline-graph";
+
+export interface PageHead {
+  readonly title: string;
+  readonly description: string;
+  readonly canonicalUrl?: string;
+  readonly robots?: string;
+  readonly themeColor?: string;
+  readonly ogImage?: string;
+  readonly jsonLd?: Record<string, unknown>;
+}
+
+function escapeHtmlAttr(value: string): string {
+  return value
+    .replaceAll("&", "&amp;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;");
+}
+
+function escapeHtmlText(value: string): string {
+  return value
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;");
+}
+
+function renderHeadTags(head: PageHead): string {
+  const tags: string[] = [
+    `<title>${escapeHtmlText(head.title)}</title>`,
+    `<meta name="description" content="${escapeHtmlAttr(head.description)}" />`,
+  ];
+  if (head.themeColor) {
+    tags.push(
+      `<meta name="theme-color" content="${escapeHtmlAttr(head.themeColor)}" />`,
+    );
+  }
+  if (head.robots) {
+    tags.push(
+      `<meta name="robots" content="${escapeHtmlAttr(head.robots)}" />`,
+    );
+  }
+  if (head.ogImage) {
+    tags.push(
+      `<meta property="og:site_name" content="${escapeHtmlAttr(SITE_NAME)}" />`,
+      `<meta property="og:type" content="website" />`,
+      `<meta property="og:title" content="${escapeHtmlAttr(head.title)}" />`,
+      `<meta property="og:description" content="${escapeHtmlAttr(head.description)}" />`,
+      ...(head.canonicalUrl
+        ? [
+            `<meta property="og:url" content="${escapeHtmlAttr(head.canonicalUrl)}" />`,
+          ]
+        : []),
+      `<meta property="og:image" content="${escapeHtmlAttr(head.ogImage)}" />`,
+      `<meta property="og:image:type" content="image/png" />`,
+      `<meta property="og:image:width" content="1200" />`,
+      `<meta property="og:image:height" content="630" />`,
+      `<meta name="twitter:card" content="summary_large_image" />`,
+      `<meta name="twitter:title" content="${escapeHtmlAttr(head.title)}" />`,
+      `<meta name="twitter:description" content="${escapeHtmlAttr(head.description)}" />`,
+      `<meta name="twitter:image" content="${escapeHtmlAttr(head.ogImage)}" />`,
+    );
+  }
+  if (head.canonicalUrl) {
+    tags.push(
+      `<link rel="canonical" href="${escapeHtmlAttr(head.canonicalUrl)}" />`,
+    );
+  }
+  tags.push(
+    `<link rel="icon" type="image/svg+xml" href="${escapeHtmlAttr(FAVICON_DATA_URI)}" />`,
+  );
+  if (head.jsonLd) {
+    const safeJson = JSON.stringify(head.jsonLd).replaceAll("<", "\\u003c");
+    tags.push(`<script type="application/ld+json">${safeJson}</script>`);
+  }
+  return tags.join("\n  ");
+}
 
 export interface PagePalette {
   bg: string;
@@ -161,6 +238,7 @@ const REPLACE_LINKS_SCRIPT = `
 export function renderDocument<M>(
   rendered: HtmlServer.Rendered<M>,
   params: {
+    head: PageHead;
     theme: ThemeName;
     svg: string;
     extraCss?: string;
@@ -173,12 +251,7 @@ export function renderDocument<M>(
     /<div([^>]*data-svg-slot="true"[^>]*)><\/div>/,
     `<div$1>${params.svg}</div>`,
   );
-  const htmlAttrs = rendered.htmlAttributes
-    ? ` ${rendered.htmlAttributes}`
-    : ' lang="en"';
-  const bodyAttrs = rendered.bodyAttributes
-    ? ` ${rendered.bodyAttributes}`
-    : "";
+  const headHtml = renderHeadTags(params.head);
   const combinedScript = `${REPLACE_LINKS_SCRIPT}${params.script ?? ""}`;
   const accentText = isLight ? "#b45309" : "#ffa657";
   const accentBg = isLight
@@ -187,11 +260,11 @@ export function renderDocument<M>(
   const accentBorder = isLight ? "#d97706" : "#f0883e";
 
   return `<!DOCTYPE html>
-<html${htmlAttrs}>
+<html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  ${rendered.head}
+  ${headHtml}
   <style>
     * { box-sizing: border-box; }
     body {
@@ -307,7 +380,7 @@ export function renderDocument<M>(
     ${params.extraCss ?? ""}
   </style>
 </head>
-<body${bodyAttrs}>
+<body>
   <div class="wrap">${bodyHtml}</div>
   <script>${combinedScript}</script>
 </body>

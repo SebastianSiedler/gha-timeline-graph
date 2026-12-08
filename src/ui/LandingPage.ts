@@ -1,5 +1,4 @@
-import { Head } from "@effect/ui";
-import { Html, HtmlHead } from "@effect/ui/html";
+import { Html } from "@effect/ui/html";
 import * as Schema from "effect/Schema";
 import {
   buildRenderQuery,
@@ -8,9 +7,7 @@ import {
 } from "../options.ts";
 import { RenderModeSchema, ThemeSchema } from "../schema.ts";
 import {
-  FAVICON_DATA_URI,
   ModeSwitcher,
-  REPO_URL,
   SegmentedLinks,
   SiteFooter,
   SiteHeader,
@@ -28,9 +25,9 @@ export type LandingPageProps = Schema.Schema.Type<
   typeof LandingPagePropsSchema
 >;
 
-const SITE_TITLE =
+export const SITE_TITLE =
   "gha-timeline-graph — GitHub Actions Pipeline Timeline, DAG & Critical Path";
-const SITE_DESCRIPTION =
+export const SITE_DESCRIPTION =
   "Render duration-proportional GitHub Actions pipeline timelines, Jenkins-style DAGs, and automatic critical-path SVGs for public and private repositories. Zero storage, open source.";
 
 export function buildActionYamlSnippet(opts: RenderOptions): string {
@@ -81,49 +78,6 @@ export const LandingPage = Html.component({
 }).make({
   init: () => null,
   update: ($) => $.model,
-  head: ({ props }) => {
-    const canonical = `${props.origin}/`;
-    const ogImage = `${props.origin}/og.png`;
-    return [
-      Head.title(SITE_TITLE),
-      HtmlHead.lang("en"),
-      HtmlHead.meta({ name: "description", content: SITE_DESCRIPTION }),
-      HtmlHead.meta({ name: "theme-color", content: "#0d1117" }),
-      HtmlHead.meta({ property: "og:type", content: "website" }),
-      HtmlHead.meta({ property: "og:title", content: SITE_TITLE }),
-      HtmlHead.meta({ property: "og:description", content: SITE_DESCRIPTION }),
-      HtmlHead.meta({ property: "og:url", content: canonical }),
-      HtmlHead.meta({ property: "og:image", content: ogImage }),
-      HtmlHead.meta({ property: "og:image:type", content: "image/png" }),
-      HtmlHead.meta({ property: "og:image:width", content: "1200" }),
-      HtmlHead.meta({ property: "og:image:height", content: "630" }),
-      HtmlHead.meta({ name: "twitter:card", content: "summary_large_image" }),
-      HtmlHead.meta({ name: "twitter:title", content: SITE_TITLE }),
-      HtmlHead.meta({ name: "twitter:description", content: SITE_DESCRIPTION }),
-      HtmlHead.meta({ name: "twitter:image", content: ogImage }),
-      HtmlHead.link({ rel: "canonical", href: canonical }),
-      HtmlHead.link({
-        rel: "icon",
-        type: "image/svg+xml",
-        href: FAVICON_DATA_URI,
-      }),
-      HtmlHead.jsonLd({
-        "@context": "https://schema.org",
-        "@type": "SoftwareApplication",
-        name: "gha-timeline-graph",
-        applicationCategory: "DeveloperApplication",
-        operatingSystem: "Any",
-        description: SITE_DESCRIPTION,
-        url: canonical,
-        codeRepository: REPO_URL,
-        offers: {
-          "@type": "Offer",
-          price: "0",
-          priceCurrency: "USD",
-        },
-      }),
-    ];
-  },
   view: (h) => {
     const opts: RenderOptions = {
       theme: h.props.theme,
