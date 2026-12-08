@@ -92,7 +92,6 @@ function buildOgCardSvg(timelineSvg: string): string {
 export interface GeneratedAssets {
   readonly svgs: Readonly<Record<string, string>>;
   readonly ogPng: Uint8Array;
-  readonly ogImageTs: string;
 }
 
 export function buildGeneratedAssets(): GeneratedAssets {
@@ -116,27 +115,6 @@ export function buildGeneratedAssets(): GeneratedAssets {
     },
   });
   const ogPng = new Uint8Array(resvg.render().asPng());
-  const b64 = Buffer.from(ogPng).toString("base64");
-
-  const ogImageTs = `// Auto-generated from docs/og.png (1200x630 OpenGraph preview image).
-// Run \`pnpm assets:generate\` after changing SVG or OG card styling.
-const OG_PNG_BASE64 =
-  "${b64}";
-
-let cachedBytes: Uint8Array | null = null;
-
-export function getOgImageBytes(): Uint8Array {
-  if (cachedBytes === null) {
-    const binary = atob(OG_PNG_BASE64);
-    const bytes = new Uint8Array(binary.length);
-    for (let i = 0; i < binary.length; i += 1) {
-      bytes[i] = binary.charCodeAt(i);
-    }
-    cachedBytes = bytes;
-  }
-  return cachedBytes;
-}
-`;
 
   return {
     svgs: {
@@ -146,7 +124,6 @@ export function getOgImageBytes(): Uint8Array {
       "docs/example-dag-light.svg": exampleDagLight,
     },
     ogPng,
-    ogImageTs,
   };
 }
 
@@ -159,9 +136,9 @@ if (isDirectRun) {
   for (const [relPath, content] of Object.entries(assets.svgs)) {
     fs.writeFileSync(path.join(ROOT, relPath), content);
   }
-  fs.writeFileSync(path.join(ROOT, "docs/og.png"), assets.ogPng);
-  fs.writeFileSync(path.join(ROOT, "src/og-image.ts"), assets.ogImageTs);
+  fs.mkdirSync(path.join(ROOT, "public"), { recursive: true });
+  fs.writeFileSync(path.join(ROOT, "public/og.png"), assets.ogPng);
   console.log(
-    `Generated ${Object.keys(assets.svgs).length} SVGs, docs/og.png (${assets.ogPng.byteLength} bytes), and src/og-image.ts`,
+    `Generated ${Object.keys(assets.svgs).length} SVGs and public/og.png (${assets.ogPng.byteLength} bytes)`,
   );
 }

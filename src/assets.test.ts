@@ -8,7 +8,7 @@ import { buildGeneratedAssets } from "../scripts/generate-assets.ts";
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
 describe("generated docs & OG assets", () => {
-  it("matches committed SVGs, docs/og.png, and src/og-image.ts", () => {
+  it("matches committed SVGs and public/og.png", () => {
     const expected = buildGeneratedAssets();
 
     for (const [relPath, expectedSvg] of Object.entries(expected.svgs)) {
@@ -21,21 +21,16 @@ describe("generated docs & OG assets", () => {
     }
 
     const actualOgPng = new Uint8Array(
-      fs.readFileSync(path.join(ROOT, "docs/og.png")),
+      fs.readFileSync(path.join(ROOT, "public/og.png")),
+    );
+    assert.deepEqual(
+      Array.from(actualOgPng.slice(0, 4)),
+      [0x89, 0x50, 0x4e, 0x47],
+      "public/og.png must be a valid PNG",
     );
     assert.ok(
       Buffer.compare(actualOgPng, expected.ogPng) === 0,
-      "docs/og.png is out of date. Run 'pnpm assets:generate' to regenerate.",
-    );
-
-    const actualOgTs = fs.readFileSync(
-      path.join(ROOT, "src/og-image.ts"),
-      "utf8",
-    );
-    assert.equal(
-      actualOgTs,
-      expected.ogImageTs,
-      "src/og-image.ts is out of date. Run 'pnpm assets:generate' to regenerate.",
+      "public/og.png is out of date. Run 'pnpm assets:generate' to regenerate.",
     );
   });
 });

@@ -108,7 +108,7 @@ Pipe raw GitHub Actions jobs JSON directly to `POST /encode?format=markdown`:
 
 ```bash
 pnpm install
-pnpm assets:generate # regenerate docs/example-*.svg, docs/og.png, and src/og-image.ts
+pnpm assets:generate # regenerate docs/example-*.svg and public/og.png
 pnpm check
 pnpm test
 pnpm typecheck

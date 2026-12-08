@@ -59,6 +59,7 @@ export default Alchemy.Stack(
     const worker = yield* Cloudflare.Workers.Worker("TimelineGraph", {
       name: isProduction ? "gha-timeline-graph" : `gha-timeline-graph-${stage}`,
       main: "src/index.ts",
+      assets: "public",
       ...(isProduction
         ? {
             domain: {
