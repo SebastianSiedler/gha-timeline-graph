@@ -97,6 +97,27 @@ function renderPageShell(params: {
       font-weight: 500;
     }
     .btn:hover { opacity: 0.85; }
+    .seg {
+      display: inline-flex;
+      border: 1px solid ${c.border};
+      border-radius: 6px;
+      overflow: hidden;
+      background: ${c.bg};
+    }
+    .seg a {
+      display: inline-block;
+      color: ${c.muted};
+      padding: 6px 11px;
+      font-size: 12.5px;
+      font-weight: 500;
+      text-decoration: none;
+    }
+    .seg a + a { border-left: 1px solid ${c.border}; }
+    .seg a.active {
+      background: rgba(240, 136, 62, 0.22);
+      color: #ffa657;
+    }
+    .seg a:hover:not(.active) { color: ${c.fg}; }
     .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
     a { color: ${c.link}; text-decoration: none; }
     a:hover { text-decoration: underline; }
@@ -120,6 +141,24 @@ const CRIT_TOGGLE_SCRIPT = `
     critToggle.textContent = critOnly ? "Show all steps" : "Highlight critical path only";
   });
 `;
+
+function renderModeSwitcher(
+  currentMode: RenderMode,
+  hrefForMode: (mode: RenderMode) => string,
+): string {
+  const modes: ReadonlyArray<{ value: RenderMode; label: string }> = [
+    { value: "timeline", label: "Timeline" },
+    { value: "dag", label: "DAG" },
+    { value: "compact", label: "Compact" },
+  ];
+  const links = modes
+    .map(
+      ({ value, label }) =>
+        `<a href="${escapeXml(hrefForMode(value))}" class="${currentMode === value ? "active" : ""}">${label}</a>`,
+    )
+    .join("");
+  return `<div class="seg" role="group" aria-label="Layout mode">${links}</div>`;
+}
 
 export function renderLandingHtml(
   origin: string,
@@ -148,11 +187,6 @@ export function renderLandingHtml(
     .pad { padding: 20px; }
     .playground-hd { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
     .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
-    .seg { display: inline-flex; border: 1px solid #30363d; border-radius: 6px; overflow: hidden; background: #0d1117; }
-    .seg a { display: inline-block; color: #8b949e; padding: 6px 11px; font-size: 12.5px; font-weight: 500; text-decoration: none; }
-    .seg a + a { border-left: 1px solid #30363d; }
-    .seg a.active { background: rgba(240, 136, 62, 0.22); color: #ffa657; }
-    .seg a:hover:not(.active) { color: #e6edf3; }
     .preview-meta { margin-top: 10px; font-size: 12px; color: #8b949e; }
     .preview-meta code { color: #c9d1d9; background: #0d1117; border: 1px solid #21262d; border-radius: 5px; padding: 3px 8px; }
     form { display: flex; gap: 8px; flex-wrap: wrap; }
@@ -174,11 +208,7 @@ export function renderLandingHtml(
           <div style="font-size:12.5px;color:#8b949e;margin-top:2px;">Experiment with layouts, themes, and wait-step visibility on a real multi-job CI/CD run.</div>
         </div>
         <div class="controls">
-          <div class="seg" role="group" aria-label="Layout mode">
-            <a href="${escapeXml(landingHref({ mode: "timeline" }))}" class="${opts.mode === "timeline" ? "active" : ""}">Timeline</a>
-            <a href="${escapeXml(landingHref({ mode: "dag" }))}" class="${opts.mode === "dag" ? "active" : ""}">DAG</a>
-            <a href="${escapeXml(landingHref({ mode: "compact" }))}" class="${opts.mode === "compact" ? "active" : ""}">Compact</a>
-          </div>
+          ${renderModeSwitcher(opts.mode, (mode) => landingHref({ mode }))}
           <div class="seg" role="group" aria-label="Theme">
             <a href="${escapeXml(landingHref({ theme: "dark" }))}" class="${opts.theme === "dark" ? "active" : ""}">Dark</a>
             <a href="${escapeXml(landingHref({ theme: "light" }))}" class="${opts.theme === "light" ? "active" : ""}">Light</a>
@@ -270,18 +300,6 @@ export function renderRunHtml(
   const svg = renderSvg(model, { theme: opts.theme, mode: opts.mode });
   const isLight = opts.theme === "light";
   const nextTheme: ThemeName = isLight ? "dark" : "light";
-  const nextMode: RenderMode =
-    opts.mode === "timeline"
-      ? "dag"
-      : opts.mode === "dag"
-        ? "compact"
-        : "timeline";
-  const nextModeLabel =
-    nextMode === "dag"
-      ? "DAG view"
-      : nextMode === "compact"
-        ? "Compact mode"
-        : "Full timeline";
 
   const hasGitHubRef = Boolean(owner && repo && runId);
   const ghRunUrl =
@@ -302,10 +320,11 @@ export function renderRunHtml(
     { ...opts, theme: nextTheme },
     { d: encodedPayload, includeDefaults: true },
   );
-  const modeHref = buildRenderQuery(
-    { ...opts, mode: nextMode },
-    { d: encodedPayload, includeDefaults: true },
-  );
+  const runModeHref = (mode: RenderMode): string =>
+    buildRenderQuery(
+      { ...opts, mode },
+      { d: encodedPayload, includeDefaults: true },
+    );
   const showWaitsHref = buildRenderQuery(
     { ...opts, showWaits: !opts.showWaits },
     { d: encodedPayload, includeDefaults: true },
@@ -367,9 +386,9 @@ export function renderRunHtml(
         </div>
       </div>
       <div class="actions">
+        ${renderModeSwitcher(opts.mode, runModeHref)}
         <button id="critToggle" type="button" class="btn">Highlight critical path only</button>
         <a class="btn" href="${escapeXml(showWaitsHref)}">${opts.showWaits ? "Hide wait steps" : "Show wait steps"}</a>
-        <a class="btn" href="${escapeXml(modeHref)}">${nextModeLabel}</a>
         <a class="btn" href="${escapeXml(themeHref)}">${isLight ? "Dark mode" : "Light mode"}</a>
         <a class="btn" href="${escapeXml(rawSvgHref)}" target="_blank" rel="noopener noreferrer">Raw SVG</a>
         ${ghRunUrl ? `<a class="btn" href="${escapeXml(ghRunUrl)}" target="_blank" rel="noopener noreferrer">GitHub Run ↗</a>` : ""}
