@@ -151,7 +151,7 @@ describe("Worker HTTP routes", () => {
     const svgRes = await worker.fetch(new Request(data.svgUrl), {}, fakeCtx);
     assert.equal(svgRes.status, 200);
     assert.ok(svgRes.headers.get("content-type")?.includes("image/svg+xml"));
-    assert.ok(svgRes.headers.get("cache-control")?.includes("immutable"));
+    assert.ok(svgRes.headers.get("cache-control")?.includes("max-age=3600"));
 
     const compactRes = await worker.fetch(
       new Request(`https://example.test/render.svg?d=${data.d}&mode=compact`),
@@ -332,7 +332,7 @@ describe("Worker HTTP routes", () => {
       );
       assert.equal(svgRes.status, 200);
       assert.equal(capturedAuth, "Bearer test-token");
-      assert.ok(svgRes.headers.get("cache-control")?.includes("immutable"));
+      assert.ok(svgRes.headers.get("cache-control")?.includes("max-age=300"));
       const svg = await svgRes.text();
       assert.ok(svg.includes("Run tests"));
 

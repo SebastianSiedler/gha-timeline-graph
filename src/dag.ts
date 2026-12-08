@@ -324,13 +324,16 @@ export function renderDagSvg(
     allTrackCenters.reduce((a, b) => a + b, 0) /
     Math.max(1, allTrackCenters.length);
 
-  // Track the last column each job occupies so post-merge / solo tail columns
-  // center vertically in the middle of the graph instead of staying pinned to one track.
-  const maxColByJob = new Map<number, number>();
+  // Track each job's active column span [minCol, maxCol] so any column where
+  // only a single job is active centers cleanly on the vertical midpoint.
+  const colSpanByJob = new Map<number, { min: number; max: number }>();
   for (const stage of dag.stages) {
-    const prev = maxColByJob.get(stage.jobId) ?? -1;
-    if (stage.col > prev) {
-      maxColByJob.set(stage.jobId, stage.col);
+    const span = colSpanByJob.get(stage.jobId);
+    if (!span) {
+      colSpanByJob.set(stage.jobId, { min: stage.col, max: stage.col });
+    } else {
+      span.min = Math.min(span.min, stage.col);
+      span.max = Math.max(span.max, stage.col);
     }
   }
 
@@ -347,12 +350,14 @@ export function renderDagSvg(
     const cx = colCenterX(stage.col);
     const count = stage.steps.length;
     const totalH = (count - 1) * NODE_ROW_H;
-    const otherJobStillActive = [...maxColByJob.entries()].some(
-      ([otherJobId, otherMaxCol]) =>
-        otherJobId !== stage.jobId && otherMaxCol >= stage.col,
+    const otherJobActiveHere = [...colSpanByJob.entries()].some(
+      ([otherJobId, span]) =>
+        otherJobId !== stage.jobId &&
+        span.min <= stage.col &&
+        span.max >= stage.col,
     );
     const isCenteredColumn =
-      (stagesAtColCount.get(stage.col) ?? 0) === 1 && !otherJobStillActive;
+      (stagesAtColCount.get(stage.col) ?? 0) === 1 && !otherJobActiveHere;
     const centerY = isCenteredColumn
       ? terminalY
       : track.topY + track.height / 2;
