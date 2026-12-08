@@ -48,6 +48,7 @@ export function SegmentedLinks<M>(
       ...items.map((item) =>
         h.a
           .attr("href", item.href)
+          .attr("data-replace", "true")
           .class(item.active ? "active" : "")
           .children(item.label),
       ),
@@ -75,7 +76,20 @@ export function ModeSwitcher<M>(
   );
 }
 
+export const FAVICON_DATA_URI =
+  "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230d1117'/%3E%3Crect x='5' y='7' width='11' height='5' rx='2.5' fill='%233fb950'/%3E%3Crect x='11' y='14' width='16' height='5' rx='2.5' fill='%23f0883e'/%3E%3Crect x='7' y='21' width='12' height='5' rx='2.5' fill='%2358a6ff'/%3E%3C/svg%3E";
+
 export const SVG_SLOT_MARKER = "<!--__GHA_GRAPH_SVG__-->";
+
+const REPLACE_LINKS_SCRIPT = `
+  document.addEventListener("click", (e) => {
+    if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    const link = e.target instanceof Element ? e.target.closest("a[data-replace]") : null;
+    if (!link) return;
+    e.preventDefault();
+    window.location.replace(link.href);
+  });
+`;
 
 export function renderDocument<M>(
   rendered: HtmlServer.Rendered<M>,
@@ -97,6 +111,7 @@ export function renderDocument<M>(
   const bodyAttrs = rendered.bodyAttributes
     ? ` ${rendered.bodyAttributes}`
     : "";
+  const combinedScript = `${REPLACE_LINKS_SCRIPT}${params.script ?? ""}`;
 
   return `<!DOCTYPE html>
 <html${htmlAttrs}>
@@ -170,7 +185,7 @@ export function renderDocument<M>(
 </head>
 <body${bodyAttrs}>
   <div class="wrap">${bodyHtml}</div>
-  ${params.script ? `<script>${params.script}</script>` : ""}
+  <script>${combinedScript}</script>
 </body>
 </html>`;
 }

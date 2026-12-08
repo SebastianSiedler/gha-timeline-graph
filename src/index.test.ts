@@ -76,7 +76,7 @@ describe("renderSvg modes", () => {
 });
 
 describe("Worker HTTP routes", () => {
-  it("serves landing HTML on GET /", async () => {
+  it("serves landing HTML on GET / with SEO metadata, robots.txt, and sitemap.xml", async () => {
     const res = await worker.fetch(
       new Request("https://example.test/"),
       {},
@@ -86,6 +86,29 @@ describe("Worker HTTP routes", () => {
     assert.ok(res.headers.get("content-type")?.includes("text/html"));
     const body = await res.text();
     assert.ok(body.includes("gha-timeline-graph"));
+    assert.ok(body.includes('name="description"'));
+    assert.ok(body.includes('property="og:title"'));
+    assert.ok(body.includes('rel="canonical"'));
+    assert.ok(body.includes("application/ld+json"));
+
+    const robotsRes = await worker.fetch(
+      new Request("https://example.test/robots.txt"),
+      {},
+      fakeCtx,
+    );
+    assert.equal(robotsRes.status, 200);
+    const robots = await robotsRes.text();
+    assert.ok(robots.includes("Disallow: /render"));
+    assert.ok(robots.includes("Sitemap: https://example.test/sitemap.xml"));
+
+    const sitemapRes = await worker.fetch(
+      new Request("https://example.test/sitemap.xml"),
+      {},
+      fakeCtx,
+    );
+    assert.equal(sitemapRes.status, 200);
+    const sitemap = await sitemapRes.text();
+    assert.ok(sitemap.includes("<loc>https://example.test/</loc>"));
   });
 
   it("returns 404 for unknown paths and 405 for unsupported methods", async () => {
