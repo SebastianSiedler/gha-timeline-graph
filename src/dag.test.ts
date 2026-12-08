@@ -49,6 +49,55 @@ describe("Jenkins-style DAG layout", () => {
     }
   });
 
+  it("does not group a 1-second sequential step with the next step that starts when it finishes", () => {
+    const base = Date.UTC(2026, 0, 1, 12, 0, 0);
+    const iso = (s: number) => new Date(base + s * 1000).toISOString();
+    const model = buildTimeline([
+      {
+        id: 1,
+        name: "Deploy",
+        workflow_name: "CI & Deploy",
+        status: "completed",
+        conclusion: "success",
+        started_at: iso(0),
+        completed_at: iso(23),
+        steps: [
+          {
+            name: "Setup Node",
+            status: "completed",
+            conclusion: "success",
+            number: 1,
+            started_at: iso(0),
+            completed_at: iso(12),
+          },
+          {
+            name: "Install dependencies",
+            status: "completed",
+            conclusion: "success",
+            number: 2,
+            started_at: iso(12),
+            completed_at: iso(13),
+          },
+          {
+            name: "Deploy Worker (Alchemy)",
+            status: "completed",
+            conclusion: "success",
+            number: 3,
+            started_at: iso(13),
+            completed_at: iso(23),
+          },
+        ],
+      },
+    ]);
+
+    const dag = buildDag(model);
+    assert.equal(dag.stages.length, 3);
+    assert.deepEqual(
+      dag.stages.map((st) => st.steps.map((s) => s.name)),
+      [["Setup Node"], ["Install dependencies"], ["Deploy Worker (Alchemy)"]],
+    );
+  });
+
   it("handles empty timelines cleanly", () => {
     const model = buildTimeline([]);
     const svg = renderDagSvg(model);
