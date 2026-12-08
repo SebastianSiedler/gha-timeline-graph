@@ -139,11 +139,13 @@ describe("Worker HTTP routes", () => {
     const compactSvg = await compactRes.text();
     assert.ok(compactSvg.includes('height="118"'));
 
-    // Render interactive HTML
+    // Render interactive HTML (includes direct links to Timeline, DAG, and Compact modes)
     const htmlRes = await worker.fetch(new Request(data.htmlUrl), {}, fakeCtx);
     assert.equal(htmlRes.status, 200);
     const html = await htmlRes.text();
-    assert.ok(html.includes("DAG view"));
+    assert.ok(html.includes("mode=timeline"));
+    assert.ok(html.includes("mode=dag"));
+    assert.ok(html.includes("mode=compact"));
     assert.ok(html.includes("Critical Path Breakdown"));
   });
 
