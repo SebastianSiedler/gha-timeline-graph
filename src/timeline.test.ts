@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { EXAMPLE_PAYLOAD } from "./example.ts";
 import {
   compactJobs,
+  compactPayloadToJobs,
   decodeCompactPayload,
   encodeCompactPayload,
 } from "./payload.ts";
-import { renderTimelineSvg } from "./svg.ts";
+import { renderSvg, renderTimelineSvg } from "./svg.ts";
 import {
   buildTimeline,
   formatDuration,
@@ -497,5 +499,97 @@ describe("buildTimeline & renderTimelineSvg", () => {
     );
     assert.equal(model.criticalLinks.length, 1);
     assert.equal(model.criticalLinks[0].crossJob, true);
+  });
+
+  it("handles empty or all-skipped jobs cleanly in both SVG modes", () => {
+    const model = buildTimeline([
+      {
+        id: 1,
+        name: "Skipped job",
+        workflow_name: "CI",
+        status: "completed",
+        conclusion: "skipped",
+        started_at: iso(0),
+        completed_at: iso(0),
+        steps: [],
+      },
+    ]);
+    assert.equal(model.jobs.length, 0);
+    assert.ok(renderSvg(model, { mode: "timeline" }).includes("No completed"));
+    assert.ok(renderSvg(model, { mode: "compact" }).includes("No critical"));
+  });
+
+  it("marks failed steps and detects background steps", () => {
+    const model = buildTimeline([
+      {
+        id: 1,
+        name: "Deploy",
+        workflow_name: "CI",
+        status: "completed",
+        conclusion: "failure",
+        started_at: iso(0),
+        completed_at: iso(30),
+        steps: [
+          {
+            name: "Build",
+            status: "completed",
+            conclusion: "success",
+            number: 1,
+            started_at: iso(0),
+            completed_at: iso(20),
+          },
+          {
+            name: "Fetch cache",
+            status: "completed",
+            conclusion: "success",
+            number: 2,
+            started_at: iso(0),
+            completed_at: iso(5),
+          },
+          {
+            name: "Check secrets",
+            status: "completed",
+            conclusion: "failure",
+            number: 3,
+            started_at: iso(5),
+            completed_at: iso(30),
+          },
+        ],
+      },
+    ]);
+
+    const build = model.jobs[0].steps.find((s) => s.name === "Build");
+    const check = model.jobs[0].steps.find((s) => s.name === "Check secrets");
+    assert.equal(build?.isBackground, true);
+    assert.equal(check?.kind, "failure");
+
+    const svg = renderTimelineSvg(model);
+    assert.ok(svg.includes(">bg<"));
+    assert.ok(svg.includes('data-kind="failure"'));
+  });
+
+  it("renders valid SVG without NaN or undefined across all EXAMPLE_PAYLOAD combinations", () => {
+    const jobs = compactPayloadToJobs(EXAMPLE_PAYLOAD);
+    for (const theme of ["dark", "light"] as const) {
+      for (const mode of ["timeline", "compact"] as const) {
+        for (const showWaits of [true, false]) {
+          const model = buildTimeline(jobs, { showWaits });
+          const svg = renderSvg(model, { theme, mode });
+          assert.ok(svg.startsWith("<svg "));
+          assert.ok(svg.endsWith("</svg>"));
+          assert.ok(
+            !svg.includes("NaN"),
+            `Found NaN in ${theme}/${mode}/${showWaits}`,
+          );
+          assert.ok(
+            !svg.includes("undefined"),
+            `Found undefined in ${theme}/${mode}/${showWaits}`,
+          );
+          if (!showWaits) {
+            assert.ok(!svg.includes("Wait for "));
+          }
+        }
+      }
+    }
   });
 });

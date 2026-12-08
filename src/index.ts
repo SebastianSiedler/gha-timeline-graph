@@ -10,18 +10,16 @@ import {
 } from "./errors.ts";
 import { renderLandingHtml, renderRunHtml } from "./html.ts";
 import {
+  buildRenderQuery,
+  parseRenderOptions,
+  type RenderOptions,
+} from "./options.ts";
+import {
   compactJobs,
   decodeCompactPayloadEffect,
   encodeCompactPayloadEffect,
 } from "./payload.ts";
-import {
-  parseBoolParam,
-  parseEncodeFormat,
-  parseGitHubJobsInput,
-  parseRenderMode,
-  parseTheme,
-  type RenderMode,
-} from "./schema.ts";
+import { parseEncodeFormat, parseGitHubJobsInput } from "./schema.ts";
 import { renderSvg } from "./svg.ts";
 import { buildTimeline, type GitHubJob } from "./timeline.ts";
 
@@ -89,15 +87,11 @@ function readBodyWithLimitEffect(
 function renderSummaryMarkdown(
   origin: string,
   encoded: string,
-  mode: RenderMode,
-  showWaits: boolean,
+  opts: RenderOptions,
 ): string {
-  const modeSuffix = mode === "compact" ? "&mode=compact" : "";
-  const waitsSuffix = showWaits ? "" : "&show-waits=false";
-  const extra = `${modeSuffix}${waitsSuffix}`;
-  const darkUrl = `${origin}/render.svg?d=${encoded}&theme=dark${extra}`;
-  const lightUrl = `${origin}/render.svg?d=${encoded}&theme=light${extra}`;
-  const htmlUrl = `${origin}/render?d=${encoded}${extra}`;
+  const darkUrl = `${origin}/render.svg${buildRenderQuery({ ...opts, theme: "dark" }, { d: encoded, includeDefaults: true })}`;
+  const lightUrl = `${origin}/render.svg${buildRenderQuery({ ...opts, theme: "light" }, { d: encoded, includeDefaults: true })}`;
+  const htmlUrl = `${origin}/render${buildRenderQuery({ ...opts, theme: "dark" }, { d: encoded })}`;
   return [
     "### ⏱️ Pipeline Timeline & Critical Path",
     "",
@@ -228,34 +222,32 @@ function handleEncode(
 
     const excludeJob = url.searchParams.get("exclude") ?? undefined;
     const format = parseEncodeFormat(url.searchParams.get("format"));
-    const theme = parseTheme(url.searchParams.get("theme"));
-    const mode = parseRenderMode(url.searchParams.get("mode"));
-    const showWaits = parseBoolParam(url.searchParams.get("show-waits"), true);
+    const opts = parseRenderOptions(url.searchParams);
 
     const compact = compactJobs(rawJobs, excludeJob);
     const d = yield* encodeCompactPayloadEffect(compact);
 
     if (format === "svg") {
       const decoded = yield* decodeCompactPayloadEffect(d);
-      const model = buildTimeline(decoded, { showWaits });
-      return new Response(renderSvg(model, { theme, mode }), {
-        headers: { "Content-Type": "image/svg+xml; charset=utf-8" },
-      });
+      const model = buildTimeline(decoded, { showWaits: opts.showWaits });
+      return new Response(
+        renderSvg(model, { theme: opts.theme, mode: opts.mode }),
+        { headers: { "Content-Type": "image/svg+xml; charset=utf-8" } },
+      );
     }
 
-    const markdown = renderSummaryMarkdown(url.origin, d, mode, showWaits);
+    const markdown = renderSummaryMarkdown(url.origin, d, opts);
     if (format === "markdown") {
       return new Response(markdown, {
         headers: { "Content-Type": "text/markdown; charset=utf-8" },
       });
     }
 
-    const extra = `${mode === "compact" ? "&mode=compact" : ""}${showWaits ? "" : "&show-waits=false"}`;
     return Response.json({
       d,
-      svgUrl: `${url.origin}/render.svg?d=${d}&theme=dark${extra}`,
-      svgLightUrl: `${url.origin}/render.svg?d=${d}&theme=light${extra}`,
-      htmlUrl: `${url.origin}/render?d=${d}${extra}`,
+      svgUrl: `${url.origin}/render.svg${buildRenderQuery({ ...opts, theme: "dark" }, { d, includeDefaults: true })}`,
+      svgLightUrl: `${url.origin}/render.svg${buildRenderQuery({ ...opts, theme: "light" }, { d, includeDefaults: true })}`,
+      htmlUrl: `${url.origin}/render${buildRenderQuery({ ...opts, theme: "dark" }, { d })}`,
       markdown,
     });
   });
@@ -264,30 +256,29 @@ function handleEncode(
 function handleRender(url: URL): Effect.Effect<Response, AppError> {
   return Effect.gen(function* () {
     const encoded = url.searchParams.get("d") ?? "";
-    const theme = parseTheme(url.searchParams.get("theme"));
-    const mode = parseRenderMode(url.searchParams.get("mode"));
-    const showWaits = parseBoolParam(url.searchParams.get("show-waits"), true);
+    const opts = parseRenderOptions(url.searchParams);
 
     const jobs = yield* decodeCompactPayloadEffect(encoded);
-    const model = buildTimeline(jobs, { showWaits });
+    const model = buildTimeline(jobs, { showWaits: opts.showWaits });
     const cacheControl = "public, max-age=31536000, immutable";
 
     if (url.pathname === "/render.svg") {
-      return new Response(renderSvg(model, { theme, mode }), {
-        headers: {
-          "Content-Type": "image/svg+xml; charset=utf-8",
-          "Cache-Control": cacheControl,
+      return new Response(
+        renderSvg(model, { theme: opts.theme, mode: opts.mode }),
+        {
+          headers: {
+            "Content-Type": "image/svg+xml; charset=utf-8",
+            "Cache-Control": cacheControl,
+          },
         },
-      });
+      );
     }
 
     return new Response(
       renderRunHtml(model, {
         encodedPayload: encoded,
         origin: url.origin,
-        theme,
-        mode,
-        showWaits,
+        ...opts,
       }),
       {
         headers: {
@@ -309,10 +300,8 @@ function handlePublicRun(
   ctx: ExecutionContext,
 ): Effect.Effect<Response, AppError> {
   return Effect.gen(function* () {
-    const theme = parseTheme(url.searchParams.get("theme"));
-    const mode = parseRenderMode(url.searchParams.get("mode"));
+    const opts = parseRenderOptions(url.searchParams);
     const excludeJob = url.searchParams.get("exclude") ?? undefined;
-    const showWaits = parseBoolParam(url.searchParams.get("show-waits"), true);
 
     const cache = typeof caches !== "undefined" ? caches.default : undefined;
     const cacheKey = new Request(url.toString(), { method: "GET" });
@@ -331,7 +320,7 @@ function handlePublicRun(
     );
     const model = buildTimeline(jobs, {
       excludeJobName: excludeJob,
-      showWaits,
+      showWaits: opts.showWaits,
     });
 
     const cacheControl = model.isCompleted
@@ -339,7 +328,7 @@ function handlePublicRun(
       : "public, max-age=5";
 
     const response = isSvg
-      ? new Response(renderSvg(model, { theme, mode }), {
+      ? new Response(renderSvg(model, { theme: opts.theme, mode: opts.mode }), {
           headers: {
             "Content-Type": "image/svg+xml; charset=utf-8",
             "Cache-Control": cacheControl,
@@ -351,9 +340,7 @@ function handlePublicRun(
             repo,
             runId,
             origin: url.origin,
-            theme,
-            mode,
-            showWaits,
+            ...opts,
           }),
           {
             headers: {
@@ -389,11 +376,9 @@ function routeRequest(
   }
 
   if (url.pathname === "/" || url.pathname === "") {
-    const theme = parseTheme(url.searchParams.get("theme"));
-    const mode = parseRenderMode(url.searchParams.get("mode"));
-    const showWaits = parseBoolParam(url.searchParams.get("show-waits"), false);
+    const opts = parseRenderOptions(url.searchParams, { showWaits: false });
     return Effect.succeed(
-      new Response(renderLandingHtml(url.origin, { theme, mode, showWaits }), {
+      new Response(renderLandingHtml(url.origin, opts), {
         headers: {
           "Content-Type": "text/html; charset=utf-8",
           "Cache-Control": "public, max-age=3600",
