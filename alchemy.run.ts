@@ -1,7 +1,9 @@
 import * as Cloudflare from "@alchemy.run/cloudflare";
+import * as GitHub from "@alchemy.run/github";
 import * as Alchemy from "alchemy";
 import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import type { WorkerEnv } from "./src/index.ts";
@@ -25,16 +27,20 @@ const readOptionalSecret = (name: string) =>
 export default Alchemy.Stack(
   "gha-timeline-graph",
   {
-    providers: Cloudflare.providers(),
+    providers: Layer.mergeAll(Cloudflare.providers(), GitHub.providers()),
     state: Cloudflare.state(),
   },
   Effect.gen(function* () {
     const stage = yield* Alchemy.Stage;
     const isProduction = stage === "production";
 
-    const githubToken = yield* readOptionalSecret("GITHUB_TOKEN");
+    // Optional read-only token for raising GitHub public API rate limits in the Worker.
+    // Intentionally distinct from GITHUB_ACCESS_TOKEN used by @alchemy.run/github at deploy time.
+    const workerGithubToken = yield* readOptionalSecret("WORKER_GITHUB_TOKEN");
     const workerEnv: DeclaredWorkerEnv = {
-      ...(githubToken !== undefined ? { GITHUB_TOKEN: githubToken } : {}),
+      ...(workerGithubToken !== undefined
+        ? { GITHUB_TOKEN: workerGithubToken }
+        : {}),
     };
 
     const worker = yield* Cloudflare.Workers.Worker("TimelineGraph", {
@@ -65,6 +71,31 @@ export default Alchemy.Stack(
       },
       ...(Object.keys(workerEnv).length > 0 ? { env: workerEnv } : {}),
     });
+
+    if (isProduction) {
+      const repo = yield* GitHub.Repository("Repository", {
+        owner: "SebastianSiedler",
+        name: "gha-timeline-graph",
+        description:
+          "Duration-proportional pipeline timeline & critical path SVGs for GitHub Actions runs (public & private repos).",
+        homepage: "https://gha.sebastiansiedler.com",
+        visibility: "public",
+        topics: [
+          "github-actions",
+          "ci-cd",
+          "critical-path",
+          "timeline",
+          "svg",
+          "cloudflare-workers",
+        ],
+        deleteBranchOnMerge: true,
+      });
+
+      return {
+        url: worker.url,
+        repoUrl: repo.htmlUrl,
+      };
+    }
 
     return {
       url: worker.url,
