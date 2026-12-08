@@ -164,7 +164,6 @@ export function renderLandingHtml(
   origin: string,
   options: Partial<RenderOptions> = {},
 ): string {
-  const safeOrigin = escapeXml(origin);
   const opts: RenderOptions = {
     theme: options.theme ?? "dark",
     mode: options.mode ?? "timeline",
@@ -179,6 +178,29 @@ export function renderLandingHtml(
   const landingHref = (patch: Partial<RenderOptions>): string =>
     `/${buildRenderQuery({ ...opts, ...patch }, { includeDefaults: true })}`;
   const currentQuery = buildRenderQuery(opts, { includeDefaults: true });
+
+  const actionWithLines: string[] = [];
+  if (opts.mode !== DEFAULT_RENDER_OPTIONS.mode) {
+    actionWithLines.push(`          mode: ${opts.mode}`);
+  }
+  if (opts.showWaits !== DEFAULT_RENDER_OPTIONS.showWaits) {
+    actionWithLines.push(`          show-waits: ${String(opts.showWaits)}`);
+  }
+  const actionYaml = [
+    "  summary:",
+    "    name: Pipeline Timeline",
+    "    needs: [test, deploy]",
+    "    if: always() && !cancelled()",
+    "    runs-on: ubuntu-latest",
+    "    permissions:",
+    "      actions: read",
+    "    steps:",
+    "      - uses: SebastianSiedler/gha-timeline-graph@v1",
+    ...(actionWithLines.length > 0
+      ? ["        with:", ...actionWithLines]
+      : []),
+  ].join("\n");
+  const publicSvgExample = `${origin}/:owner/:repo/runs/:runId.svg${buildRenderQuery(opts)}`;
 
   const extraCss = `
     h1 { font-size: 24px; margin: 0 0 8px; letter-spacing: -0.01em; }
@@ -236,24 +258,25 @@ export function renderLandingHtml(
     </div>
 
     <div class="card pad">
-      <h2>Embed in GitHub Actions Job Summary</h2>
-      <p style="margin-bottom:8px;">Add a lightweight final job to any public or private workflow:</p>
-      <pre><code>  summary:
-    name: Pipeline Timeline
-    needs: [test, deploy]
-    if: always() &amp;&amp; !cancelled()
-    runs-on: ubuntu-latest
-    permissions:
-      actions: read
-    steps:
-      - uses: SebastianSiedler/gha-timeline-graph@v1
-        with:
-          show-waits: false</code></pre>
-      <p style="margin:12px 0 0;font-size:12.5px;">Or embed a public repo run directly: <code class="mono">${safeOrigin}/:owner/:repo/runs/:runId.svg</code></p>
+      <div class="playground-hd" style="margin-bottom:8px;">
+        <h2 style="margin:0;">Embed in GitHub Actions Job Summary</h2>
+        <button id="copyYamlBtn" type="button" class="btn">Copy</button>
+      </div>
+      <p style="margin-bottom:8px;">Add a lightweight final job to any public or private workflow (updates with your selection above):</p>
+      <pre><code id="actionYamlCode">${escapeXml(actionYaml)}</code></pre>
+      <p style="margin:12px 0 0;font-size:12.5px;">Or embed a public repo run directly: <code class="mono">${escapeXml(publicSvgExample)}</code></p>
     </div>
   `;
 
   const script = `${CRIT_TOGGLE_SCRIPT}
+    const copyYamlBtn = document.getElementById("copyYamlBtn");
+    copyYamlBtn.addEventListener("click", async () => {
+      const text = document.getElementById("actionYamlCode").textContent || "";
+      await navigator.clipboard.writeText(text);
+      copyYamlBtn.textContent = "Copied!";
+      setTimeout(() => { copyYamlBtn.textContent = "Copy"; }, 1500);
+    });
+
     document.getElementById("runForm").addEventListener("submit", (e) => {
       e.preventDefault();
       const raw = document.getElementById("runUrl").value.trim();

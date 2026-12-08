@@ -192,6 +192,22 @@ describe("Worker HTTP routes", () => {
     const landingHtml = await landingRes.text();
     assert.ok(landingHtml.includes('height="118"'));
     assert.ok(landingHtml.includes("theme=light&amp;mode=compact"));
+    assert.ok(landingHtml.includes("mode: compact"));
+    assert.ok(!landingHtml.includes("show-waits: false"));
+
+    const dagLandingRes = await worker.fetch(
+      new Request("https://example.test/?mode=dag&show-waits=false"),
+      {},
+      fakeCtx,
+    );
+    const dagLandingHtml = await dagLandingRes.text();
+    assert.ok(dagLandingHtml.includes("mode: dag"));
+    assert.ok(dagLandingHtml.includes("show-waits: false"));
+    assert.ok(
+      dagLandingHtml.includes(
+        "/:owner/:repo/runs/:runId.svg?mode=dag&amp;show-waits=false",
+      ),
+    );
 
     const jobsWithWait: GitHubJob[] = [
       {
