@@ -373,4 +373,48 @@ describe("buildTimeline & renderTimelineSvg", () => {
       ["Deploy"],
     );
   });
+
+  it("preserves elapsed duration for in_progress steps in compact payloads", async () => {
+    const baseMs = Date.UTC(2026, 0, 1, 12, 0, 0);
+    const nowSec = Math.floor(baseMs / 1000) + 50;
+    const jobs: GitHubJob[] = [
+      {
+        id: 1,
+        name: "Test",
+        workflow_name: "Deploy",
+        status: "in_progress",
+        conclusion: null,
+        started_at: iso(0),
+        completed_at: null,
+        steps: [
+          {
+            name: "Install",
+            status: "completed",
+            conclusion: "success",
+            number: 1,
+            started_at: iso(0),
+            completed_at: iso(10),
+          },
+          {
+            name: "Run tests",
+            status: "in_progress",
+            conclusion: null,
+            number: 2,
+            started_at: iso(10),
+            completed_at: null,
+          },
+        ],
+      },
+    ];
+
+    const compact = compactJobs(jobs, undefined, nowSec);
+    const encoded = await encodeCompactPayload(compact);
+    const decoded = await decodeCompactPayload(encoded);
+    const model = buildTimeline(decoded);
+
+    const runTests = model.jobs[0].steps.find((s) => s.name === "Run tests");
+    assert.ok(runTests);
+    assert.equal(runTests.kind, "in_progress");
+    assert.equal(runTests.durationSec, 40);
+  });
 });
