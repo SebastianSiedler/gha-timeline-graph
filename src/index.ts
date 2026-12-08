@@ -264,7 +264,6 @@ function handleRender(url: URL): Effect.Effect<Response, AppError> {
 
     const jobs = yield* decodeCompactPayloadEffect(encoded);
     const model = buildTimeline(jobs, { showWaits: opts.showWaits });
-    const cacheControl = "public, max-age=31536000, immutable";
 
     if (url.pathname === "/render.svg") {
       return new Response(
@@ -276,7 +275,7 @@ function handleRender(url: URL): Effect.Effect<Response, AppError> {
         {
           headers: {
             "Content-Type": "image/svg+xml; charset=utf-8",
-            "Cache-Control": cacheControl,
+            "Cache-Control": "public, max-age=3600",
           },
         },
       );
@@ -291,7 +290,7 @@ function handleRender(url: URL): Effect.Effect<Response, AppError> {
     return new Response(html, {
       headers: {
         "Content-Type": "text/html; charset=utf-8",
-        "Cache-Control": cacheControl,
+        "Cache-Control": "public, max-age=60",
       },
     });
   });
@@ -311,27 +310,57 @@ function handlePublicRun(
     const excludeJob = url.searchParams.get("exclude") ?? undefined;
 
     const cache = typeof caches !== "undefined" ? caches.default : undefined;
-    const cacheKey = new Request(url.toString(), { method: "GET" });
+    const jobsCacheKey = new Request(
+      `https://cache.internal/gh-jobs/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/${encodeURIComponent(runId)}`,
+      { method: "GET" },
+    );
+
+    let jobs: readonly GitHubJob[] | undefined;
     if (cache) {
-      const cached = yield* Effect.promise(() => cache.match(cacheKey));
+      const cached = yield* Effect.promise(() => cache.match(jobsCacheKey));
       if (cached) {
-        return cached;
+        const cachedJson = yield* Effect.tryPromise({
+          try: () => cached.json() as Promise<unknown>,
+          catch: () =>
+            new GitHubApiError({
+              status: 502,
+              message: "Invalid cached GitHub jobs payload",
+            }),
+        }).pipe(Effect.option);
+        if (cachedJson._tag === "Some") {
+          jobs = parseGitHubJobsInput(cachedJson.value);
+        }
       }
     }
 
-    const jobs = yield* fetchRunJobsEffect(
-      owner,
-      repo,
-      runId,
-      env.GITHUB_TOKEN,
-    );
+    if (!jobs) {
+      jobs = yield* fetchRunJobsEffect(owner, repo, runId, env.GITHUB_TOKEN);
+      const isCompletedRun =
+        jobs.length > 0 && jobs.every((j) => j.status === "completed");
+      if (cache && isCompletedRun) {
+        ctx.waitUntil(
+          cache.put(
+            jobsCacheKey,
+            new Response(JSON.stringify(jobs), {
+              headers: {
+                "Content-Type": "application/json",
+                "Cache-Control": "public, max-age=86400",
+              },
+            }),
+          ),
+        );
+      }
+    }
+
     const model = buildTimeline(jobs, {
       excludeJobName: excludeJob,
       showWaits: opts.showWaits,
     });
 
     const cacheControl = model.isCompleted
-      ? "public, max-age=31536000, immutable"
+      ? isSvg
+        ? "public, max-age=300"
+        : "public, max-age=60"
       : "public, max-age=5";
 
     const response = isSvg
@@ -363,10 +392,6 @@ function handlePublicRun(
             },
           },
         );
-
-    if (cache && model.isCompleted) {
-      ctx.waitUntil(cache.put(cacheKey, response.clone()));
-    }
 
     return response;
   });
