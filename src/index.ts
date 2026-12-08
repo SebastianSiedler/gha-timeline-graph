@@ -15,6 +15,7 @@ import {
   encodeCompactPayloadEffect,
 } from "./payload.ts";
 import {
+  parseBoolParam,
   parseEncodeFormat,
   parseGitHubJobsInput,
   parseRenderMode,
@@ -89,11 +90,14 @@ function renderSummaryMarkdown(
   origin: string,
   encoded: string,
   mode: RenderMode,
+  showWaits: boolean,
 ): string {
   const modeSuffix = mode === "compact" ? "&mode=compact" : "";
-  const darkUrl = `${origin}/render.svg?d=${encoded}&theme=dark${modeSuffix}`;
-  const lightUrl = `${origin}/render.svg?d=${encoded}&theme=light${modeSuffix}`;
-  const htmlUrl = `${origin}/render?d=${encoded}${modeSuffix}`;
+  const waitsSuffix = showWaits ? "" : "&show-waits=false";
+  const extra = `${modeSuffix}${waitsSuffix}`;
+  const darkUrl = `${origin}/render.svg?d=${encoded}&theme=dark${extra}`;
+  const lightUrl = `${origin}/render.svg?d=${encoded}&theme=light${extra}`;
+  const htmlUrl = `${origin}/render?d=${encoded}${extra}`;
   return [
     "### ⏱️ Pipeline Timeline & Critical Path",
     "",
@@ -226,31 +230,32 @@ function handleEncode(
     const format = parseEncodeFormat(url.searchParams.get("format"));
     const theme = parseTheme(url.searchParams.get("theme"));
     const mode = parseRenderMode(url.searchParams.get("mode"));
+    const showWaits = parseBoolParam(url.searchParams.get("show-waits"), true);
 
     const compact = compactJobs(rawJobs, excludeJob);
     const d = yield* encodeCompactPayloadEffect(compact);
 
     if (format === "svg") {
       const decoded = yield* decodeCompactPayloadEffect(d);
-      const model = buildTimeline(decoded);
+      const model = buildTimeline(decoded, { showWaits });
       return new Response(renderSvg(model, { theme, mode }), {
         headers: { "Content-Type": "image/svg+xml; charset=utf-8" },
       });
     }
 
-    const markdown = renderSummaryMarkdown(url.origin, d, mode);
+    const markdown = renderSummaryMarkdown(url.origin, d, mode, showWaits);
     if (format === "markdown") {
       return new Response(markdown, {
         headers: { "Content-Type": "text/markdown; charset=utf-8" },
       });
     }
 
-    const modeSuffix = mode === "compact" ? "&mode=compact" : "";
+    const extra = `${mode === "compact" ? "&mode=compact" : ""}${showWaits ? "" : "&show-waits=false"}`;
     return Response.json({
       d,
-      svgUrl: `${url.origin}/render.svg?d=${d}&theme=dark${modeSuffix}`,
-      svgLightUrl: `${url.origin}/render.svg?d=${d}&theme=light${modeSuffix}`,
-      htmlUrl: `${url.origin}/render?d=${d}${modeSuffix}`,
+      svgUrl: `${url.origin}/render.svg?d=${d}&theme=dark${extra}`,
+      svgLightUrl: `${url.origin}/render.svg?d=${d}&theme=light${extra}`,
+      htmlUrl: `${url.origin}/render?d=${d}${extra}`,
       markdown,
     });
   });
@@ -261,9 +266,10 @@ function handleRender(url: URL): Effect.Effect<Response, AppError> {
     const encoded = url.searchParams.get("d") ?? "";
     const theme = parseTheme(url.searchParams.get("theme"));
     const mode = parseRenderMode(url.searchParams.get("mode"));
+    const showWaits = parseBoolParam(url.searchParams.get("show-waits"), true);
 
     const jobs = yield* decodeCompactPayloadEffect(encoded);
-    const model = buildTimeline(jobs);
+    const model = buildTimeline(jobs, { showWaits });
     const cacheControl = "public, max-age=31536000, immutable";
 
     if (url.pathname === "/render.svg") {
@@ -281,6 +287,7 @@ function handleRender(url: URL): Effect.Effect<Response, AppError> {
         origin: url.origin,
         theme,
         mode,
+        showWaits,
       }),
       {
         headers: {
@@ -305,6 +312,7 @@ function handlePublicRun(
     const theme = parseTheme(url.searchParams.get("theme"));
     const mode = parseRenderMode(url.searchParams.get("mode"));
     const excludeJob = url.searchParams.get("exclude") ?? undefined;
+    const showWaits = parseBoolParam(url.searchParams.get("show-waits"), true);
 
     const cache = typeof caches !== "undefined" ? caches.default : undefined;
     const cacheKey = new Request(url.toString(), { method: "GET" });
@@ -321,7 +329,10 @@ function handlePublicRun(
       runId,
       env.GITHUB_TOKEN,
     );
-    const model = buildTimeline(jobs, { excludeJobName: excludeJob });
+    const model = buildTimeline(jobs, {
+      excludeJobName: excludeJob,
+      showWaits,
+    });
 
     const cacheControl = model.isCompleted
       ? "public, max-age=31536000, immutable"
@@ -342,6 +353,7 @@ function handlePublicRun(
             origin: url.origin,
             theme,
             mode,
+            showWaits,
           }),
           {
             headers: {

@@ -417,4 +417,85 @@ describe("buildTimeline & renderTimelineSvg", () => {
     assert.equal(runTests.kind, "in_progress");
     assert.equal(runTests.durationSec, 40);
   });
+
+  it("hides 'Wait for ...' steps when showWaits is false while preserving cross-job critical path", () => {
+    const jobs: GitHubJob[] = [
+      {
+        id: 1,
+        name: "Test",
+        workflow_name: "Deploy",
+        status: "completed",
+        conclusion: "success",
+        started_at: iso(0),
+        completed_at: iso(50),
+        steps: [
+          {
+            name: "Run tests",
+            status: "completed",
+            conclusion: "success",
+            number: 1,
+            started_at: iso(0),
+            completed_at: iso(50),
+          },
+        ],
+      },
+      {
+        id: 2,
+        name: "Deploy",
+        workflow_name: "Deploy",
+        status: "completed",
+        conclusion: "success",
+        started_at: iso(0),
+        completed_at: iso(70),
+        steps: [
+          {
+            name: "Build",
+            status: "completed",
+            conclusion: "success",
+            number: 1,
+            started_at: iso(0),
+            completed_at: iso(20),
+          },
+          {
+            name: "Wait for Build",
+            status: "completed",
+            conclusion: "success",
+            number: 2,
+            started_at: iso(10),
+            completed_at: iso(20),
+          },
+          {
+            name: "Wait for Test job before deploy",
+            status: "completed",
+            conclusion: "success",
+            number: 3,
+            started_at: iso(20),
+            completed_at: iso(50),
+          },
+          {
+            name: "Deploy Worker",
+            status: "completed",
+            conclusion: "success",
+            number: 4,
+            started_at: iso(50),
+            completed_at: iso(70),
+          },
+        ],
+      },
+    ];
+
+    const model = buildTimeline(jobs, { showWaits: false });
+    const deployJob = model.jobs.find((j) => j.name === "Deploy");
+    assert.ok(deployJob);
+    assert.deepEqual(
+      deployJob.steps.map((s) => s.name),
+      ["Build", "Deploy Worker"],
+    );
+    assert.deepEqual(
+      model.criticalSteps.map((s) => `${s.jobName}:${s.name}`),
+      ["Test:Run tests", "Deploy:Deploy Worker"],
+    );
+    assert.equal(model.criticalLinks.length, 1);
+    assert.equal(model.criticalLinks[0].crossJob, true);
+  });
 });

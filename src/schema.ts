@@ -95,3 +95,19 @@ export function parseEncodeFormat(raw: string | null): EncodeFormat {
   }
   return "json";
 }
+
+export function parseBoolParam(
+  raw: string | null,
+  defaultValue: boolean,
+): boolean {
+  if (raw === null) {
+    return defaultValue;
+  }
+  if (raw === "true" || raw === "1") {
+    return true;
+  }
+  if (raw === "false" || raw === "0") {
+    return false;
+  }
+  return defaultValue;
+}
