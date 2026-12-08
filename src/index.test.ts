@@ -143,7 +143,7 @@ describe("Worker HTTP routes", () => {
     const htmlRes = await worker.fetch(new Request(data.htmlUrl), {}, fakeCtx);
     assert.equal(htmlRes.status, 200);
     const html = await htmlRes.text();
-    assert.ok(html.includes("Compact mode"));
+    assert.ok(html.includes("DAG view"));
     assert.ok(html.includes("Critical Path Breakdown"));
   });
 

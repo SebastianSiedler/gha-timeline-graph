@@ -176,6 +176,7 @@ export function renderLandingHtml(
         <div class="controls">
           <div class="seg" role="group" aria-label="Layout mode">
             <a href="${escapeXml(landingHref({ mode: "timeline" }))}" class="${opts.mode === "timeline" ? "active" : ""}">Timeline</a>
+            <a href="${escapeXml(landingHref({ mode: "dag" }))}" class="${opts.mode === "dag" ? "active" : ""}">DAG</a>
             <a href="${escapeXml(landingHref({ mode: "compact" }))}" class="${opts.mode === "compact" ? "active" : ""}">Compact</a>
           </div>
           <div class="seg" role="group" aria-label="Theme">
@@ -269,7 +270,18 @@ export function renderRunHtml(
   const svg = renderSvg(model, { theme: opts.theme, mode: opts.mode });
   const isLight = opts.theme === "light";
   const nextTheme: ThemeName = isLight ? "dark" : "light";
-  const nextMode: RenderMode = opts.mode === "compact" ? "timeline" : "compact";
+  const nextMode: RenderMode =
+    opts.mode === "timeline"
+      ? "dag"
+      : opts.mode === "dag"
+        ? "compact"
+        : "timeline";
+  const nextModeLabel =
+    nextMode === "dag"
+      ? "DAG view"
+      : nextMode === "compact"
+        ? "Compact mode"
+        : "Full timeline";
 
   const hasGitHubRef = Boolean(owner && repo && runId);
   const ghRunUrl =
@@ -357,7 +369,7 @@ export function renderRunHtml(
       <div class="actions">
         <button id="critToggle" type="button" class="btn">Highlight critical path only</button>
         <a class="btn" href="${escapeXml(showWaitsHref)}">${opts.showWaits ? "Hide wait steps" : "Show wait steps"}</a>
-        <a class="btn" href="${escapeXml(modeHref)}">${opts.mode === "compact" ? "Full timeline" : "Compact mode"}</a>
+        <a class="btn" href="${escapeXml(modeHref)}">${nextModeLabel}</a>
         <a class="btn" href="${escapeXml(themeHref)}">${isLight ? "Dark mode" : "Light mode"}</a>
         <a class="btn" href="${escapeXml(rawSvgHref)}" target="_blank" rel="noopener noreferrer">Raw SVG</a>
         ${ghRunUrl ? `<a class="btn" href="${escapeXml(ghRunUrl)}" target="_blank" rel="noopener noreferrer">GitHub Run ↗</a>` : ""}

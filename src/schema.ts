@@ -3,7 +3,7 @@ import * as Schema from "effect/Schema";
 export const ThemeSchema = Schema.Literals(["dark", "light"]);
 export type ThemeName = Schema.Schema.Type<typeof ThemeSchema>;
 
-export const RenderModeSchema = Schema.Literals(["timeline", "compact"]);
+export const RenderModeSchema = Schema.Literals(["timeline", "compact", "dag"]);
 export type RenderMode = Schema.Schema.Type<typeof RenderModeSchema>;
 
 export const EncodeFormatSchema = Schema.Literals(["json", "markdown", "svg"]);
@@ -86,7 +86,10 @@ export function parseTheme(raw: string | null): ThemeName {
 }
 
 export function parseRenderMode(raw: string | null): RenderMode {
-  return raw === "compact" ? "compact" : "timeline";
+  if (raw === "compact" || raw === "dag") {
+    return raw;
+  }
+  return "timeline";
 }
 
 export function parseEncodeFormat(raw: string | null): EncodeFormat {
