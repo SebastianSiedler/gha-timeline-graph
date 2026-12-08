@@ -121,36 +121,74 @@ export function renderRunHtml(
     origin: string;
     theme: ThemeName;
     mode?: RenderMode;
+    showWaits?: boolean;
   },
 ): string {
   const { owner, repo, runId, encodedPayload, origin, theme } = params;
   const mode: RenderMode = params.mode ?? "timeline";
+  const showWaits = params.showWaits ?? true;
   const svg = renderSvg(model, { theme, mode });
   const isLight = theme === "light";
   const nextTheme: ThemeName = isLight ? "dark" : "light";
   const nextMode: RenderMode = mode === "compact" ? "timeline" : "compact";
+  const nextShowWaits = !showWaits;
 
   const hasGitHubRef = Boolean(owner && repo && runId);
   const ghRunUrl =
     owner && repo && runId
       ? `https://github.com/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/actions/runs/${encodeURIComponent(runId)}`
       : null;
-  const modeQuery = mode === "compact" ? "&mode=compact" : "";
+
+  const buildQuery = (opts: {
+    t?: ThemeName;
+    m?: RenderMode;
+    sw?: boolean;
+    includeDefaults?: boolean;
+  }): string => {
+    const q = new URLSearchParams();
+    if (encodedPayload) {
+      q.set("d", encodedPayload);
+    }
+    if (opts.t && (opts.includeDefaults || opts.t !== "dark")) {
+      q.set("theme", opts.t);
+    }
+    if (opts.m && (opts.includeDefaults || opts.m === "compact")) {
+      q.set("mode", opts.m);
+    }
+    if (opts.sw === false) {
+      q.set("show-waits", "false");
+    }
+    const str = q.toString();
+    return str ? `?${str}` : "";
+  };
+
   const svgUrl = encodedPayload
-    ? `${origin}/render.svg?d=${encodeURIComponent(encodedPayload)}${modeQuery}`
-    : `${origin}/${owner}/${repo}/runs/${runId}.svg${mode === "compact" ? "?mode=compact" : ""}`;
+    ? `${origin}/render.svg${buildQuery({ m: mode, sw: showWaits })}`
+    : `${origin}/${owner}/${repo}/runs/${runId}.svg${buildQuery({ m: mode, sw: showWaits })}`;
   const pageUrl = encodedPayload
-    ? `${origin}/render?d=${encodeURIComponent(encodedPayload)}${modeQuery}`
-    : `${origin}/${owner}/${repo}/runs/${runId}${mode === "compact" ? "?mode=compact" : ""}`;
-  const themeHref = encodedPayload
-    ? `?d=${encodeURIComponent(encodedPayload)}&theme=${nextTheme}&mode=${mode}`
-    : `?theme=${nextTheme}&mode=${mode}`;
-  const modeHref = encodedPayload
-    ? `?d=${encodeURIComponent(encodedPayload)}&theme=${theme}&mode=${nextMode}`
-    : `?theme=${theme}&mode=${nextMode}`;
+    ? `${origin}/render${buildQuery({ m: mode, sw: showWaits })}`
+    : `${origin}/${owner}/${repo}/runs/${runId}${buildQuery({ m: mode, sw: showWaits })}`;
+  const themeHref = buildQuery({
+    t: nextTheme,
+    m: mode,
+    sw: showWaits,
+    includeDefaults: true,
+  });
+  const modeHref = buildQuery({
+    t: theme,
+    m: nextMode,
+    sw: showWaits,
+    includeDefaults: true,
+  });
+  const showWaitsHref = buildQuery({
+    t: theme,
+    m: mode,
+    sw: nextShowWaits,
+    includeDefaults: true,
+  });
   const rawSvgHref = encodedPayload
-    ? `${origin}/render.svg?d=${encodeURIComponent(encodedPayload)}&theme=${theme}&mode=${mode}`
-    : `${origin}/${owner}/${repo}/runs/${runId}.svg?theme=${theme}&mode=${mode}`;
+    ? `${origin}/render.svg${buildQuery({ t: theme, m: mode, sw: showWaits, includeDefaults: true })}`
+    : `${origin}/${owner}/${repo}/runs/${runId}.svg${buildQuery({ t: theme, m: mode, sw: showWaits, includeDefaults: true })}`;
   const embedSnippet = `[![Pipeline Graph](${svgUrl})](${pageUrl})`;
   const pageTitle = hasGitHubRef
     ? `${model.workflowName} #${runId} — ${owner}/${repo}`
@@ -281,6 +319,7 @@ export function renderRunHtml(
       </div>
       <div class="actions">
         <button id="critToggle" type="button" class="btn">Highlight critical path only</button>
+        <a class="btn" href="${escapeXml(showWaitsHref)}">${showWaits ? "Hide wait steps" : "Show wait steps"}</a>
         <a class="btn" href="${escapeXml(modeHref)}">${mode === "compact" ? "Full timeline" : "Compact mode"}</a>
         <a class="btn" href="${escapeXml(themeHref)}">${isLight ? "Dark mode" : "Light mode"}</a>
         <a class="btn" href="${escapeXml(rawSvgHref)}" target="_blank" rel="noopener noreferrer">Raw SVG</a>

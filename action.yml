@@ -21,6 +21,10 @@ inputs:
     description: "Rendering mode: timeline (default) or compact"
     required: false
     default: "timeline"
+  show-waits:
+    description: "Show 'Wait for ...' synchronization steps in the timeline (true/false)"
+    required: false
+    default: "true"
 
 runs:
   using: "composite"
@@ -32,11 +36,16 @@ runs:
         WORKER_URL: ${{ inputs.worker-url }}
         EXCLUDE_JOB: ${{ inputs.exclude-job }}
         RENDER_MODE: ${{ inputs.mode }}
+        SHOW_WAITS: ${{ inputs.show-waits }}
       run: |
         ENCODED_EXCLUDE=$(node -e 'console.log(encodeURIComponent(process.env.EXCLUDE_JOB || ""))')
+        WAITS_QUERY=""
+        if [ "$SHOW_WAITS" = "false" ] || [ "$SHOW_WAITS" = "0" ]; then
+          WAITS_QUERY="&show-waits=false"
+        fi
         gh api "repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/jobs?per_page=100" \
           | curl -fsSL -X POST \
               -H "Content-Type: application/json" \
               --data-binary @- \
-              "${WORKER_URL%/}/encode?exclude=${ENCODED_EXCLUDE}&mode=${RENDER_MODE}&format=markdown" \
+              "${WORKER_URL%/}/encode?exclude=${ENCODED_EXCLUDE}&mode=${RENDER_MODE}${WAITS_QUERY}&format=markdown" \
           >> "$GITHUB_STEP_SUMMARY"

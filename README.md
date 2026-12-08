@@ -38,6 +38,8 @@ Add a lightweight `summary` job to your workflow:
       actions: read
     steps:
       - uses: SebastianSiedler/gha-timeline-graph@v1
+        with:
+          show-waits: true # set to false to hide "Wait for ..." synchronization steps
 ```
 
 ### Option 2: 2-line `curl` via `POST /encode` (no third-party Action needed)
@@ -82,7 +84,7 @@ Pipe raw GitHub Actions jobs JSON directly to `POST /encode?format=markdown`:
 | Route | Response |
 | :--- | :--- |
 | `GET /` | Landing page — paste any public GitHub Actions run URL |
-| `GET /:owner/:repo/runs/:runId.svg` | Public repo SVG (`?theme=dark\|light`, `?exclude=<Job Name>`) |
+| `GET /:owner/:repo/runs/:runId.svg` | Public repo SVG (`?theme=dark\|light`, `?mode=timeline\|compact`, `?exclude=<Job Name>`, `?show-waits=true\|false`) |
 | `GET /:owner/:repo/runs/:runId` | Public repo interactive HTML view + Critical Path Breakdown |
 | `POST /encode` | Accepts raw GitHub `/actions/runs/:id/jobs` JSON → returns JSON, `?format=markdown`, or `?format=svg` |
 | `GET /render.svg?d=<payload>` | Stateless SVG for **private repos** (deflate-raw + base64url payload) |

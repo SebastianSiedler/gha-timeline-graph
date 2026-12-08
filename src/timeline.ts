@@ -153,7 +153,11 @@ function findUpstreamByNeedsTiming(
 
 export function buildTimeline(
   rawJobs: readonly GitHubJob[],
-  options: { nowSec?: number; excludeJobName?: string } = {},
+  options: {
+    nowSec?: number;
+    excludeJobName?: string;
+    showWaits?: boolean;
+  } = {},
 ): TimelineModel {
   const nowSec = options.nowSec ?? Math.floor(Date.now() / 1000);
   const workflowName = rawJobs[0]?.workflow_name ?? "Workflow";
@@ -394,7 +398,22 @@ export function buildTimeline(
     cursor = chosen.startSec;
   }
 
-  const criticalSteps = criticalStepsReversed.reverse();
+  const showWaits = options.showWaits ?? true;
+  const isWaitStep = (step: TimelineStep): boolean =>
+    STEP_WAIT_REGEX.test(step.name) || CROSS_JOB_WAIT_REGEX.test(step.name);
+
+  const visibleJobs = showWaits
+    ? jobs
+    : jobs
+        .map((job) => ({
+          ...job,
+          steps: job.steps.filter((s) => !isWaitStep(s)),
+        }))
+        .filter((job) => job.steps.length > 0);
+
+  const criticalSteps = showWaits
+    ? criticalStepsReversed.reverse()
+    : criticalStepsReversed.reverse().filter((s) => !isWaitStep(s));
   const criticalLinks: CriticalLink[] = [];
   for (let i = 0; i < criticalSteps.length - 1; i += 1) {
     const from = criticalSteps[i];
@@ -418,7 +437,7 @@ export function buildTimeline(
     runEndSec,
     totalWallSec,
     criticalActiveSec,
-    jobs,
+    jobs: visibleJobs,
     criticalSteps,
     criticalLinks,
   };
