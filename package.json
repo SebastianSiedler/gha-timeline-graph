@@ -15,6 +15,7 @@
     "lint": "biome lint",
     "format": "biome format --write",
     "prepare": "lefthook install",
+    "assets:generate": "node scripts/generate-assets.ts",
     "test": "node --test 'src/**/*.test.ts'"
   },
   "dependencies": {
@@ -26,8 +27,10 @@
     "@alchemy.run/github": "2.0.0-beta.87",
     "@biomejs/biome": "^2.4.9",
     "@effect/platform-node": "^4.1.7",
+    "@resvg/resvg-js": "^2.6.2",
     "@types/node": "^26.6.11",
     "alchemy": "2.0.0-beta.87",
+    "dejavu-fonts-ttf": "^2.37.3",
     "lefthook": "^2.2.4",
     "typescript": "^7.0.2",
     "wrangler": "^4.171.0"
