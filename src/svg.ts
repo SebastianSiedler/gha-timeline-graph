@@ -1,3 +1,4 @@
+import { renderDagSvg } from "./dag.ts";
 import type { RenderMode, ThemeName } from "./schema.ts";
 import {
   formatDuration,
@@ -458,6 +459,9 @@ export function renderSvg(
 ): string {
   if (options.mode === "compact") {
     return renderCompactSvg(model, options);
+  }
+  if (options.mode === "dag") {
+    return renderDagSvg(model, options);
   }
   return renderTimelineSvg(model, options);
 }

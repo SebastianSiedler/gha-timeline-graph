@@ -18,7 +18,7 @@ inputs:
     required: false
     default: "Pipeline Timeline"
   mode:
-    description: "Rendering mode: timeline (default) or compact"
+    description: "Rendering mode: timeline (default), dag, or compact"
     required: false
     default: "timeline"
   show-waits:
