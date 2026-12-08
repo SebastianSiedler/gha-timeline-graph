@@ -325,47 +325,70 @@ function traceCriticalPath(
   const latest = findLatestFinishingJob(jobs);
   let currentJob = latest.job;
   let cursor = latest.maxEnd;
+  let lastChosenNumber = Number.POSITIVE_INFINITY;
 
   const visitedJobIds = new Set<number>();
   const visitedStepKeys = new Set<string>();
   const criticalStepsReversed: TimelineStep[] = [];
 
   while (true) {
-    const candidates = currentJob.steps.filter(
-      (s) =>
-        !visitedStepKeys.has(s.key) &&
-        !syntheticQueuedKeys.has(s.key) &&
-        s.startSec < cursor &&
-        s.endSec <= cursor + 1,
-    );
+    // First include any 0-second (<1s) sequential steps that sit directly at
+    // `cursor` right before `lastChosenNumber` so sub-second steps in a chain
+    // don't leave gaps in the critical path.
+    const zeroSecCandidates = currentJob.steps
+      .filter(
+        (s) =>
+          !visitedStepKeys.has(s.key) &&
+          !syntheticQueuedKeys.has(s.key) &&
+          s.startSec === cursor &&
+          s.endSec === cursor &&
+          s.number < lastChosenNumber,
+      )
+      .sort((a, b) => b.number - a.number);
 
-    if (candidates.length === 0) {
-      visitedJobIds.add(currentJob.id);
-      const needsUpstream = findUpstreamByNeedsTiming(
-        currentJob,
-        jobs,
-        visitedJobIds,
+    let chosen: TimelineStep;
+    if (zeroSecCandidates.length > 0) {
+      chosen = zeroSecCandidates[0];
+    } else {
+      const candidates = currentJob.steps.filter(
+        (s) =>
+          !visitedStepKeys.has(s.key) &&
+          !syntheticQueuedKeys.has(s.key) &&
+          s.startSec < cursor &&
+          s.endSec <= cursor + 1,
       );
-      if (!needsUpstream) {
-        break;
+
+      if (candidates.length === 0) {
+        visitedJobIds.add(currentJob.id);
+        const needsUpstream = findUpstreamByNeedsTiming(
+          currentJob,
+          jobs,
+          visitedJobIds,
+        );
+        if (!needsUpstream) {
+          break;
+        }
+        currentJob = needsUpstream;
+        cursor = Math.max(...needsUpstream.steps.map((s) => s.endSec));
+        lastChosenNumber = Number.POSITIVE_INFINITY;
+        continue;
       }
-      currentJob = needsUpstream;
-      cursor = Math.max(...needsUpstream.steps.map((s) => s.endSec));
-      continue;
+
+      const latestEnd = Math.max(...candidates.map((s) => s.endSec));
+      const atFrontier = candidates.filter((s) => s.endSec === latestEnd);
+
+      atFrontier.sort((a, b) => {
+        if (a.startSec !== b.startSec) {
+          return a.startSec - b.startSec;
+        }
+        return b.number - a.number;
+      });
+
+      chosen = atFrontier[0];
     }
 
-    const latestEnd = Math.max(...candidates.map((s) => s.endSec));
-    const atFrontier = candidates.filter((s) => s.endSec === latestEnd);
-
-    atFrontier.sort((a, b) => {
-      if (a.startSec !== b.startSec) {
-        return a.startSec - b.startSec;
-      }
-      return b.number - a.number;
-    });
-
-    const chosen = atFrontier[0];
     visitedStepKeys.add(chosen.key);
+    lastChosenNumber = chosen.number;
 
     const waitedJob = findUpstreamByWaitStep(chosen, jobs, visitedJobIds);
     if (waitedJob) {
@@ -375,6 +398,7 @@ function traceCriticalPath(
       visitedJobIds.add(currentJob.id);
       currentJob = waitedJob;
       cursor = Math.max(...waitedJob.steps.map((s) => s.endSec));
+      lastChosenNumber = Number.POSITIVE_INFINITY;
       continue;
     }
 
