@@ -128,6 +128,43 @@ export function encodeCompactPayloadEffect(
   });
 }
 
+export function compactPayloadToJobs(payload: CompactPayload): GitHubJob[] {
+  const workflowName = payload.w.length > 0 ? payload.w : "Workflow";
+
+  return payload.j.map((job, jobIdx): GitHubJob => {
+    const jobState = decodeConclusion(job.c);
+    const steps: GitHubStep[] = job.t.map((step, stepIdx): GitHubStep => {
+      const stepState = decodeConclusion(step.c);
+      const startSec = Math.max(0, step.s);
+      const endSec = Math.max(startSec, step.e);
+      return {
+        name: step.n || "Step",
+        status: stepState.status,
+        conclusion: stepState.conclusion,
+        number: stepIdx + 1,
+        started_at: new Date(BASE_EPOCH_MS + startSec * 1000).toISOString(),
+        // Preserve snapshot end offset even for in_progress steps so elapsed duration
+        // stays frozen at capture time instead of drifting to current wall-clock time.
+        completed_at: new Date(BASE_EPOCH_MS + endSec * 1000).toISOString(),
+      };
+    });
+
+    const jobStart = Math.max(0, job.s);
+    const jobEnd = Math.max(jobStart, job.e);
+
+    return {
+      id: jobIdx + 1,
+      name: job.n || `Job ${jobIdx + 1}`,
+      workflow_name: workflowName,
+      status: jobState.status,
+      conclusion: jobState.conclusion,
+      started_at: new Date(BASE_EPOCH_MS + jobStart * 1000).toISOString(),
+      completed_at: new Date(BASE_EPOCH_MS + jobEnd * 1000).toISOString(),
+      steps,
+    };
+  });
+}
+
 export function decodeCompactPayloadEffect(
   encoded: string,
 ): Effect.Effect<GitHubJob[], BadRequestError | PayloadTooLargeError> {
@@ -179,40 +216,7 @@ export function decodeCompactPayloadEffect(
         }),
     });
 
-    const workflowName = payload.w.length > 0 ? payload.w : "Workflow";
-
-    return payload.j.map((job, jobIdx): GitHubJob => {
-      const jobState = decodeConclusion(job.c);
-      const steps: GitHubStep[] = job.t.map((step, stepIdx): GitHubStep => {
-        const stepState = decodeConclusion(step.c);
-        const startSec = Math.max(0, step.s);
-        const endSec = Math.max(startSec, step.e);
-        return {
-          name: step.n || "Step",
-          status: stepState.status,
-          conclusion: stepState.conclusion,
-          number: stepIdx + 1,
-          started_at: new Date(BASE_EPOCH_MS + startSec * 1000).toISOString(),
-          // Preserve snapshot end offset even for in_progress steps so elapsed duration
-          // stays frozen at capture time instead of drifting to current wall-clock time.
-          completed_at: new Date(BASE_EPOCH_MS + endSec * 1000).toISOString(),
-        };
-      });
-
-      const jobStart = Math.max(0, job.s);
-      const jobEnd = Math.max(jobStart, job.e);
-
-      return {
-        id: jobIdx + 1,
-        name: job.n || `Job ${jobIdx + 1}`,
-        workflow_name: workflowName,
-        status: jobState.status,
-        conclusion: jobState.conclusion,
-        started_at: new Date(BASE_EPOCH_MS + jobStart * 1000).toISOString(),
-        completed_at: new Date(BASE_EPOCH_MS + jobEnd * 1000).toISOString(),
-        steps,
-      };
-    });
+    return compactPayloadToJobs(payload);
   });
 }
 

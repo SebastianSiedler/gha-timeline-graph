@@ -389,8 +389,11 @@ function routeRequest(
   }
 
   if (url.pathname === "/" || url.pathname === "") {
+    const theme = parseTheme(url.searchParams.get("theme"));
+    const mode = parseRenderMode(url.searchParams.get("mode"));
+    const showWaits = parseBoolParam(url.searchParams.get("show-waits"), false);
     return Effect.succeed(
-      new Response(renderLandingHtml(url.origin), {
+      new Response(renderLandingHtml(url.origin, { theme, mode, showWaits }), {
         headers: {
           "Content-Type": "text/html; charset=utf-8",
           "Cache-Control": "public, max-age=3600",
