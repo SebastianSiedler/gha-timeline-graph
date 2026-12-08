@@ -34,9 +34,22 @@ export default Alchemy.Stack(
     const stage = yield* Alchemy.Stage;
     const isProduction = stage === "production";
 
-    // Optional read-only token for raising GitHub public API rate limits in the Worker.
+    // Read-only token for raising GitHub public API rate limits in the Worker (60 -> 5,000 req/hr).
+    // Required in production so we never silently deploy without it; optional in local/dev stages.
     // Intentionally distinct from GITHUB_ACCESS_TOKEN used by @alchemy.run/github at deploy time.
-    const workerGithubToken = yield* readOptionalSecret("WORKER_GITHUB_TOKEN");
+    const workerGithubToken = isProduction
+      ? yield* Config.Redacted("WORKER_GITHUB_TOKEN").pipe(
+          Effect.tap((secret) =>
+            Redacted.value(secret).trim().length > 0
+              ? Effect.void
+              : Effect.die(
+                  new Error(
+                    "WORKER_GITHUB_TOKEN must be non-empty for production deployment.",
+                  ),
+                ),
+          ),
+        )
+      : yield* readOptionalSecret("WORKER_GITHUB_TOKEN");
     const workerEnv: DeclaredWorkerEnv = {
       ...(workerGithubToken !== undefined
         ? { GITHUB_TOKEN: workerGithubToken }
