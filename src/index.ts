@@ -8,7 +8,7 @@ import {
   NotFoundError,
   PayloadTooLargeError,
 } from "./errors.ts";
-import { renderLandingHtml, renderRunHtml } from "./html.ts";
+import { renderLandingHtmlEffect, renderRunHtmlEffect } from "./html.ts";
 import {
   buildRenderQuery,
   parseRenderOptions,
@@ -282,19 +282,18 @@ function handleRender(url: URL): Effect.Effect<Response, AppError> {
       );
     }
 
-    return new Response(
-      renderRunHtml(model, {
-        encodedPayload: encoded,
-        origin: url.origin,
-        ...opts,
-      }),
-      {
-        headers: {
-          "Content-Type": "text/html; charset=utf-8",
-          "Cache-Control": cacheControl,
-        },
+    const html = yield* renderRunHtmlEffect(model, {
+      encodedPayload: encoded,
+      origin: url.origin,
+      ...opts,
+    });
+
+    return new Response(html, {
+      headers: {
+        "Content-Type": "text/html; charset=utf-8",
+        "Cache-Control": cacheControl,
       },
-    );
+    });
   });
 }
 
@@ -350,7 +349,7 @@ function handlePublicRun(
           },
         )
       : new Response(
-          renderRunHtml(model, {
+          yield* renderRunHtmlEffect(model, {
             owner,
             repo,
             runId,
@@ -392,14 +391,15 @@ function routeRequest(
 
   if (url.pathname === "/" || url.pathname === "") {
     const opts = parseRenderOptions(url.searchParams, { showWaits: false });
-    return Effect.succeed(
-      new Response(renderLandingHtml(url.origin, opts), {
+    return Effect.gen(function* () {
+      const html = yield* renderLandingHtmlEffect(url.origin, opts);
+      return new Response(html, {
         headers: {
           "Content-Type": "text/html; charset=utf-8",
           "Cache-Control": "public, max-age=3600",
         },
-      }),
-    );
+      });
+    });
   }
 
   if (url.pathname === "/render" || url.pathname === "/render.svg") {

@@ -1,0 +1,266 @@
+import { Head } from "@effect/ui";
+import { Html, HtmlHead } from "@effect/ui/html";
+import * as Schema from "effect/Schema";
+import {
+  buildRenderQuery,
+  DEFAULT_RENDER_OPTIONS,
+  type RenderOptions,
+} from "../options.ts";
+import { RenderModeSchema, type ThemeName, ThemeSchema } from "../schema.ts";
+import { formatDuration } from "../timeline.ts";
+import { ModeSwitcher, PAGE_PALETTES } from "./shared.ts";
+
+export const CriticalRowSchema = Schema.Struct({
+  index: Schema.Number,
+  jobName: Schema.String,
+  jobUrl: Schema.NullOr(Schema.String),
+  stepName: Schema.String,
+  durationLabel: Schema.String,
+  sharePct: Schema.Number,
+});
+
+export const RunPagePropsSchema = Schema.Struct({
+  workflowName: Schema.String,
+  totalWallSec: Schema.Number,
+  criticalActiveSec: Schema.Number,
+  owner: Schema.NullOr(Schema.String),
+  repo: Schema.NullOr(Schema.String),
+  runId: Schema.NullOr(Schema.String),
+  encodedPayload: Schema.NullOr(Schema.String),
+  origin: Schema.String,
+  theme: ThemeSchema,
+  mode: RenderModeSchema,
+  showWaits: Schema.Boolean,
+  criticalOnly: Schema.Boolean,
+  criticalRows: Schema.Array(CriticalRowSchema),
+});
+
+export type RunPageProps = Schema.Schema.Type<typeof RunPagePropsSchema>;
+
+export const RunPage = Html.component({
+  name: "RunPage",
+  props: RunPagePropsSchema,
+  model: Schema.Null,
+  message: Schema.Never,
+}).make({
+  init: () => null,
+  update: ($) => $.model,
+  head: ({ props }) => {
+    const title =
+      props.owner && props.repo && props.runId
+        ? `${props.workflowName} #${props.runId} — ${props.owner}/${props.repo}`
+        : `${props.workflowName} — Pipeline Timeline`;
+    return [Head.title(title), HtmlHead.lang("en")];
+  },
+  view: (h) => {
+    const {
+      workflowName,
+      totalWallSec,
+      criticalActiveSec,
+      owner,
+      repo,
+      runId,
+      encodedPayload,
+      origin,
+      criticalRows,
+    } = h.props;
+    const opts: RenderOptions = {
+      theme: h.props.theme,
+      mode: h.props.mode,
+      showWaits: h.props.showWaits,
+      criticalOnly: h.props.criticalOnly,
+    };
+    const isLight = opts.theme === "light";
+    const nextTheme: ThemeName = isLight ? "dark" : "light";
+    const hasGitHubRef = Boolean(owner && repo && runId);
+    const ghRunUrl =
+      owner && repo && runId
+        ? `https://github.com/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/actions/runs/${encodeURIComponent(runId)}`
+        : null;
+
+    const d = encodedPayload ?? undefined;
+    const routeBase = encodedPayload
+      ? `${origin}/render`
+      : `${origin}/${owner ?? ""}/${repo ?? ""}/runs/${runId ?? ""}`;
+    const embedQuery = buildRenderQuery(
+      { ...opts, theme: DEFAULT_RENDER_OPTIONS.theme },
+      { d },
+    );
+    const svgUrl = `${routeBase}.svg${embedQuery}`;
+    const pageUrl = `${routeBase}${embedQuery}`;
+    const hrefFor = (patch: Partial<RenderOptions>): string =>
+      buildRenderQuery({ ...opts, ...patch }, { d, includeDefaults: true });
+    const rawSvgHref = `${routeBase}.svg${buildRenderQuery(opts, { d, includeDefaults: true })}`;
+    const embedSnippet = `[![Pipeline Graph](${svgUrl})](${pageUrl})`;
+
+    return h.main.children(
+      h.header.class("topbar").children(
+        h.div.children(
+          h.h1.children(
+            workflowName,
+            hasGitHubRef
+              ? h.span.children(
+                  " · ",
+                  h.span.class("mono").children(`${owner}/${repo}`),
+                )
+              : null,
+          ),
+          h.div.class("meta").children(
+            ghRunUrl
+              ? h.span.children(
+                  "Run ",
+                  h.a
+                    .attr("href", ghRunUrl)
+                    .attr("target", "_blank")
+                    .attr("rel", "noopener noreferrer")
+                    .children(`#${runId ?? ""}`),
+                  " · ",
+                )
+              : null,
+            "Wall time ",
+            h.span.class("mono").children(formatDuration(totalWallSec)),
+            " · Critical path ",
+            h.span.class("mono").children(formatDuration(criticalActiveSec)),
+          ),
+        ),
+        h.nav
+          .class("actions")
+          .attr("aria-label", "View controls")
+          .children(
+            ModeSwitcher(h, opts.mode, (mode) => hrefFor({ mode })),
+            h.a
+              .attr("href", hrefFor({ criticalOnly: !opts.criticalOnly }))
+              .class("btn")
+              .children(
+                opts.criticalOnly
+                  ? "Show all steps"
+                  : "Highlight critical path only",
+              ),
+            h.a
+              .attr("href", hrefFor({ showWaits: !opts.showWaits }))
+              .class("btn")
+              .children(opts.showWaits ? "Hide wait steps" : "Show wait steps"),
+            h.a
+              .attr("href", hrefFor({ theme: nextTheme }))
+              .class("btn")
+              .children(isLight ? "Dark mode" : "Light mode"),
+            h.a
+              .attr("href", rawSvgHref)
+              .attr("target", "_blank")
+              .attr("rel", "noopener noreferrer")
+              .class("btn")
+              .children("Raw SVG"),
+            ghRunUrl
+              ? h.a
+                  .attr("href", ghRunUrl)
+                  .attr("target", "_blank")
+                  .attr("rel", "noopener noreferrer")
+                  .class("btn")
+                  .children("GitHub Run ↗")
+              : null,
+          ),
+      ),
+      h.div
+        .attr("id", "graphBox")
+        .attr("data-svg-slot", "true")
+        .class(isLight ? "graph-box light" : "graph-box"),
+      h.section
+        .class("card")
+        .children(
+          h.div
+            .class("card-hd")
+            .children(
+              h.span("Critical Path Breakdown"),
+              h.span
+                .class("mono muted-label")
+                .children(
+                  `${formatDuration(criticalActiveSec)} active / ${formatDuration(totalWallSec)} wall`,
+                ),
+            ),
+          h.table.children(
+            h.thead.children(
+              h.tr.children(
+                h.th.class("num").attr("style", "width:42px;").children("#"),
+                h.th("Job"),
+                h.th("Step"),
+                h.th.class("num").children("Duration"),
+                h.th
+                  .class("num")
+                  .attr("style", "width:72px;")
+                  .children("Share"),
+              ),
+            ),
+            h.tbody.children(
+              ...criticalRows.map((row) =>
+                h.tr.children(
+                  h.td.class("num").children(String(row.index)),
+                  h.td.children(
+                    row.jobUrl
+                      ? h.a
+                          .attr("href", row.jobUrl)
+                          .attr("target", "_blank")
+                          .attr("rel", "noopener noreferrer")
+                          .children(row.jobName)
+                      : row.jobName,
+                  ),
+                  h.td.class("step-name").children(row.stepName),
+                  h.td.class("num mono").children(row.durationLabel),
+                  h.td.class("num mono").children(`${row.sharePct}%`),
+                ),
+              ),
+            ),
+          ),
+        ),
+      h.section
+        .class("card")
+        .children(
+          h.div.class("card-hd").children(h.span("Markdown Embed")),
+          h.div
+            .class("embed")
+            .children(
+              h.code
+                .attr("id", "embedCode")
+                .class("mono")
+                .children(embedSnippet),
+              h.button
+                .attr("id", "copyBtn")
+                .attr("type", "button")
+                .class("btn")
+                .children("Copy"),
+            ),
+        ),
+    );
+  },
+});
+
+export function runPageExtraCss(theme: ThemeName): string {
+  const c = PAGE_PALETTES[theme];
+  return `
+    .topbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
+    h1 { font-size: 18px; margin: 0; }
+    .meta { font-size: 13px; color: ${c.muted}; margin-top: 3px; }
+    .actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .graph-box { margin-bottom: 18px; }
+    .card { overflow: hidden; }
+    .card-hd { padding: 10px 16px; border-bottom: 1px solid ${c.border}; display: flex; justify-content: space-between; align-items: center; font-size: 13px; font-weight: 600; }
+    .muted-label { color: ${c.muted}; font-weight: 400; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { padding: 8px 16px; text-align: left; border-bottom: 1px solid ${c.border}; }
+    tr:last-child td { border-bottom: none; }
+    th { color: ${c.muted}; font-weight: 500; font-size: 12px; }
+    .num { text-align: right; }
+    .step-name { font-weight: 500; }
+    .embed { padding: 12px 16px; display: flex; gap: 8px; align-items: center; }
+    .embed code { flex: 1; overflow-x: auto; white-space: nowrap; font-size: 12px; color: ${c.muted}; }
+  `;
+}
+
+export const RUN_PAGE_SCRIPT = `
+  const copyBtn = document.getElementById("copyBtn");
+  copyBtn.addEventListener("click", async () => {
+    const text = document.getElementById("embedCode").textContent || "";
+    await navigator.clipboard.writeText(text);
+    copyBtn.textContent = "Copied!";
+    setTimeout(() => { copyBtn.textContent = "Copy"; }, 1500);
+  });
+`;
