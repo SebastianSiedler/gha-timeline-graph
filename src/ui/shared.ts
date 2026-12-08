@@ -1,13 +1,20 @@
 import type { Html, HtmlServer } from "@effect/ui/html";
 import type { RenderMode, ThemeName } from "../schema.ts";
 
+export const REPO_URL =
+  "https://github.com/SebastianSiedler/gha-timeline-graph";
+export const MARKETPLACE_URL =
+  "https://github.com/marketplace/actions/github-actions-timeline-graph";
+
 export interface PagePalette {
   bg: string;
   card: string;
   border: string;
   fg: string;
+  title: string;
   muted: string;
   link: string;
+  shadow: string;
 }
 
 export const PAGE_PALETTES: Record<ThemeName, PagePalette> = {
@@ -16,16 +23,20 @@ export const PAGE_PALETTES: Record<ThemeName, PagePalette> = {
     card: "#161b22",
     border: "#30363d",
     fg: "#e6edf3",
+    title: "#f0f6fc",
     muted: "#8b949e",
     link: "#58a6ff",
+    shadow: "0 12px 36px rgba(0, 0, 0, 0.35)",
   },
   light: {
     bg: "#ffffff",
     card: "#f6f8fa",
     border: "#d0d7de",
     fg: "#1f2328",
+    title: "#1f2328",
     muted: "#656d76",
     link: "#0969da",
+    shadow: "0 8px 28px rgba(31, 35, 40, 0.08)",
   },
 };
 
@@ -76,6 +87,60 @@ export function ModeSwitcher<M>(
   );
 }
 
+export function SiteHeader<M>(h: Html.H<M>) {
+  return h.header
+    .class("nav")
+    .children(
+      h.a
+        .attr("href", "/")
+        .class("brand")
+        .children(
+          h.span.class("brand-dot").attr("aria-hidden", "true"),
+          h.span("gha-timeline-graph"),
+        ),
+      h.nav
+        .class("nav-links")
+        .attr("aria-label", "Project links")
+        .children(
+          h.a
+            .attr("href", MARKETPLACE_URL)
+            .attr("target", "_blank")
+            .attr("rel", "noopener noreferrer")
+            .class("nav-link")
+            .children("GitHub Action"),
+          h.a
+            .attr("href", REPO_URL)
+            .attr("target", "_blank")
+            .attr("rel", "noopener noreferrer")
+            .class("btn")
+            .children("GitHub ↗"),
+        ),
+    );
+}
+
+export function SiteFooter<M>(h: Html.H<M>) {
+  return h.footer
+    .class("footer")
+    .children(
+      h.span("Built with Effect & Cloudflare Workers"),
+      h.div
+        .class("footer-links")
+        .children(
+          h.a
+            .attr("href", MARKETPLACE_URL)
+            .attr("target", "_blank")
+            .attr("rel", "noopener noreferrer")
+            .children("Marketplace"),
+          h.span("·"),
+          h.a
+            .attr("href", REPO_URL)
+            .attr("target", "_blank")
+            .attr("rel", "noopener noreferrer")
+            .children("Source on GitHub"),
+        ),
+    );
+}
+
 export const FAVICON_DATA_URI =
   "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230d1117'/%3E%3Crect x='5' y='7' width='11' height='5' rx='2.5' fill='%233fb950'/%3E%3Crect x='11' y='14' width='16' height='5' rx='2.5' fill='%23f0883e'/%3E%3Crect x='7' y='21' width='12' height='5' rx='2.5' fill='%2358a6ff'/%3E%3C/svg%3E";
 
@@ -101,6 +166,7 @@ export function renderDocument<M>(
   },
 ): string {
   const c = PAGE_PALETTES[params.theme];
+  const isLight = params.theme === "light";
   const bodyHtml = rendered.html.replace(
     /<div([^>]*data-svg-slot="true"[^>]*)><\/div>/,
     `<div$1>${params.svg}</div>`,
@@ -112,6 +178,11 @@ export function renderDocument<M>(
     ? ` ${rendered.bodyAttributes}`
     : "";
   const combinedScript = `${REPLACE_LINKS_SCRIPT}${params.script ?? ""}`;
+  const accentText = isLight ? "#b45309" : "#ffa657";
+  const accentBg = isLight
+    ? "rgba(217, 119, 6, 0.14)"
+    : "rgba(240, 136, 62, 0.22)";
+  const accentBorder = isLight ? "#d97706" : "#f0883e";
 
   return `<!DOCTYPE html>
 <html${htmlAttrs}>
@@ -130,6 +201,36 @@ export function renderDocument<M>(
       line-height: 1.5;
     }
     .wrap { max-width: 1080px; margin: 0 auto; }
+    .nav {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 28px;
+      padding-bottom: 16px;
+      border-bottom: 1px solid ${c.border};
+    }
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 15px;
+      font-weight: 600;
+      color: ${c.title};
+      text-decoration: none;
+      letter-spacing: -0.01em;
+    }
+    .brand:hover { text-decoration: none; opacity: 0.85; }
+    .brand-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 3px;
+      background: linear-gradient(135deg, #f0883e, #3fb950);
+      box-shadow: 0 0 10px rgba(240, 136, 62, 0.45);
+    }
+    .nav-links { display: flex; align-items: center; gap: 14px; }
+    .nav-link { font-size: 13px; color: ${c.muted}; font-weight: 500; }
+    .nav-link:hover { color: ${c.title}; text-decoration: none; }
     .card {
       background: ${c.card};
       border: 1px solid ${c.border};
@@ -141,6 +242,7 @@ export function renderDocument<M>(
       border-radius: 10px;
       overflow-x: auto;
       background: ${c.bg};
+      box-shadow: ${c.shadow};
     }
     .graph-box.light { background: #ffffff; }
     .graph-box svg { display: block; width: 100%; height: auto; min-width: 720px; }
@@ -155,7 +257,12 @@ export function renderDocument<M>(
       cursor: pointer;
       font-weight: 500;
     }
-    .btn:hover { opacity: 0.85; }
+    .btn:hover { opacity: 0.85; text-decoration: none; }
+    .btn-active {
+      border-color: ${accentBorder};
+      background: ${accentBg};
+      color: ${accentText};
+    }
     .seg {
       display: inline-flex;
       border: 1px solid ${c.border};
@@ -173,13 +280,28 @@ export function renderDocument<M>(
     }
     .seg a + a { border-left: 1px solid ${c.border}; }
     .seg a.active {
-      background: rgba(240, 136, 62, 0.22);
-      color: #ffa657;
+      background: ${accentBg};
+      color: ${accentText};
     }
     .seg a:hover:not(.active) { color: ${c.fg}; }
     .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
     a { color: ${c.link}; text-decoration: none; }
     a:hover { text-decoration: underline; }
+    .footer {
+      margin-top: 28px;
+      padding-top: 18px;
+      border-top: 1px solid ${c.border};
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 12.5px;
+      color: ${c.muted};
+    }
+    .footer-links { display: flex; align-items: center; gap: 8px; }
+    .footer-links a { color: ${c.muted}; }
+    .footer-links a:hover { color: ${c.title}; }
     ${params.extraCss ?? ""}
   </style>
 </head>

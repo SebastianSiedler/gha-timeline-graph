@@ -76,8 +76,10 @@ describe("Effect UI components (HtmlScene)", () => {
         ],
       });
 
-      // Even in compact mode, DAG and Timeline links are directly clickable
-      s.expect(HtmlLocator.role("link", { name: "Compact" }))
+      // Even in compact mode, DAG and Timeline links are directly clickable + Home nav link exists
+      s.expect(HtmlLocator.role("link", { name: "gha-timeline-graph" }))
+        .toHaveAttribute("href", "/")
+        .expect(HtmlLocator.role("link", { name: "Compact" }))
         .toHaveAttribute("class", /\bactive\b/)
         .expect(HtmlLocator.role("link", { name: "DAG" }))
         .toHaveAttribute(
@@ -89,7 +91,7 @@ describe("Effect UI components (HtmlScene)", () => {
           "href",
           "?theme=light&mode=timeline&show-waits=false&critical-only=false",
         )
-        .expect(HtmlLocator.role("link", { name: "Dark mode" }))
+        .expect(HtmlLocator.role("link", { name: "Dark" }))
         .toExist()
         .expect(HtmlLocator.role("cell", { name: "Run tests" }))
         .toExist();

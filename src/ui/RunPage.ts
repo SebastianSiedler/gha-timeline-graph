@@ -8,7 +8,14 @@ import {
 } from "../options.ts";
 import { RenderModeSchema, type ThemeName, ThemeSchema } from "../schema.ts";
 import { formatDuration } from "../timeline.ts";
-import { FAVICON_DATA_URI, ModeSwitcher, PAGE_PALETTES } from "./shared.ts";
+import {
+  FAVICON_DATA_URI,
+  ModeSwitcher,
+  PAGE_PALETTES,
+  SegmentedLinks,
+  SiteFooter,
+  SiteHeader,
+} from "./shared.ts";
 
 export const CriticalRowSchema = Schema.Struct({
   index: Schema.Number,
@@ -85,7 +92,6 @@ export const RunPage = Html.component({
       criticalOnly: h.props.criticalOnly,
     };
     const isLight = opts.theme === "light";
-    const nextTheme: ThemeName = isLight ? "dark" : "light";
     const hasGitHubRef = Boolean(owner && repo && runId);
     const ghRunUrl =
       owner && repo && runId
@@ -107,162 +113,199 @@ export const RunPage = Html.component({
     const rawSvgHref = `${routeBase}.svg${buildRenderQuery(opts, { d, includeDefaults: true })}`;
     const embedSnippet = `[![Pipeline Graph](${svgUrl})](${pageUrl})`;
 
-    return h.main.children(
-      h.header.class("topbar").children(
-        h.div.children(
-          h.h1.children(
-            workflowName,
-            hasGitHubRef
-              ? h.span.children(
-                  " · ",
-                  h.span.class("mono").children(`${owner}/${repo}`),
-                )
-              : null,
-          ),
-          h.div.class("meta").children(
-            ghRunUrl
-              ? h.span.children(
-                  "Run ",
-                  h.a
-                    .attr("href", ghRunUrl)
-                    .attr("target", "_blank")
-                    .attr("rel", "noopener noreferrer")
-                    .children(`#${runId ?? ""}`),
-                  " · ",
-                )
-              : null,
-            "Wall time ",
-            h.span.class("mono").children(formatDuration(totalWallSec)),
-            " · Critical path ",
-            h.span.class("mono").children(formatDuration(criticalActiveSec)),
-          ),
-        ),
-        h.nav
-          .class("actions")
-          .attr("aria-label", "View controls")
-          .children(
-            ModeSwitcher(h, opts.mode, (mode) => hrefFor({ mode })),
-            h.a
-              .attr("href", hrefFor({ criticalOnly: !opts.criticalOnly }))
-              .attr("data-replace", "true")
-              .class("btn")
-              .children(
-                opts.criticalOnly
-                  ? "Show all steps"
-                  : "Highlight critical path only",
+    return h.div.class("page-shell").children(
+      SiteHeader(h),
+      h.main.children(
+        h.section.class("run-header").children(
+          h.div.class("run-title-row").children(
+            h.div.children(
+              h.h1.children(
+                workflowName,
+                hasGitHubRef
+                  ? h.span.children(
+                      " · ",
+                      h.span.class("mono").children(`${owner}/${repo}`),
+                    )
+                  : null,
               ),
-            h.a
-              .attr("href", hrefFor({ showWaits: !opts.showWaits }))
-              .attr("data-replace", "true")
-              .class("btn")
-              .children(opts.showWaits ? "Hide wait steps" : "Show wait steps"),
-            h.a
-              .attr("href", hrefFor({ theme: nextTheme }))
-              .attr("data-replace", "true")
-              .class("btn")
-              .children(isLight ? "Dark mode" : "Light mode"),
-            h.a
-              .attr("href", rawSvgHref)
-              .attr("target", "_blank")
-              .attr("rel", "noopener noreferrer")
-              .class("btn")
-              .children("Raw SVG"),
-            ghRunUrl
-              ? h.a
-                  .attr("href", ghRunUrl)
+              h.div.class("meta").children(
+                ghRunUrl
+                  ? h.span.children(
+                      "Run ",
+                      h.a
+                        .attr("href", ghRunUrl)
+                        .attr("target", "_blank")
+                        .attr("rel", "noopener noreferrer")
+                        .children(`#${runId ?? ""}`),
+                      " · ",
+                    )
+                  : null,
+                "Wall time ",
+                h.span
+                  .class("stat-pill mono")
+                  .children(formatDuration(totalWallSec)),
+                " · Critical path ",
+                h.span
+                  .class("stat-pill stat-crit mono")
+                  .children(formatDuration(criticalActiveSec)),
+              ),
+            ),
+            h.div
+              .class("ext-links")
+              .children(
+                h.a
+                  .attr("href", rawSvgHref)
                   .attr("target", "_blank")
                   .attr("rel", "noopener noreferrer")
                   .class("btn")
-                  .children("GitHub Run ↗")
-              : null,
+                  .children("Raw SVG"),
+                ghRunUrl
+                  ? h.a
+                      .attr("href", ghRunUrl)
+                      .attr("target", "_blank")
+                      .attr("rel", "noopener noreferrer")
+                      .class("btn")
+                      .children("GitHub Run ↗")
+                  : null,
+              ),
+          ),
+          h.nav
+            .class("toolbar")
+            .attr("aria-label", "View controls")
+            .children(
+              ModeSwitcher(h, opts.mode, (mode) => hrefFor({ mode })),
+              SegmentedLinks(h, "Theme", [
+                {
+                  label: "Dark",
+                  href: hrefFor({ theme: "dark" }),
+                  active: opts.theme === "dark",
+                },
+                {
+                  label: "Light",
+                  href: hrefFor({ theme: "light" }),
+                  active: opts.theme === "light",
+                },
+              ]),
+              SegmentedLinks(h, "Wait steps", [
+                {
+                  label: "Hide waits",
+                  href: hrefFor({ showWaits: false }),
+                  active: !opts.showWaits,
+                },
+                {
+                  label: "Show waits",
+                  href: hrefFor({ showWaits: true }),
+                  active: opts.showWaits,
+                },
+              ]),
+              h.a
+                .attr("href", hrefFor({ criticalOnly: !opts.criticalOnly }))
+                .attr("data-replace", "true")
+                .class(opts.criticalOnly ? "btn btn-active" : "btn")
+                .children(
+                  opts.criticalOnly
+                    ? "Show all steps"
+                    : "Highlight critical path only",
+                ),
+            ),
+        ),
+        h.div
+          .attr("id", "graphBox")
+          .attr("data-svg-slot", "true")
+          .class(isLight ? "graph-box light" : "graph-box"),
+        h.section
+          .class("card")
+          .children(
+            h.div
+              .class("card-hd")
+              .children(
+                h.span("Critical Path Breakdown"),
+                h.span
+                  .class("mono muted-label")
+                  .children(
+                    `${formatDuration(criticalActiveSec)} active / ${formatDuration(totalWallSec)} wall`,
+                  ),
+              ),
+            h.table.children(
+              h.thead.children(
+                h.tr.children(
+                  h.th.class("num").attr("style", "width:42px;").children("#"),
+                  h.th("Job"),
+                  h.th("Step"),
+                  h.th.class("num").children("Duration"),
+                  h.th
+                    .class("num")
+                    .attr("style", "width:72px;")
+                    .children("Share"),
+                ),
+              ),
+              h.tbody.children(
+                ...criticalRows.map((row) =>
+                  h.tr.children(
+                    h.td.class("num").children(String(row.index)),
+                    h.td.children(
+                      row.jobUrl
+                        ? h.a
+                            .attr("href", row.jobUrl)
+                            .attr("target", "_blank")
+                            .attr("rel", "noopener noreferrer")
+                            .children(row.jobName)
+                        : row.jobName,
+                    ),
+                    h.td.class("step-name").children(row.stepName),
+                    h.td.class("num mono").children(row.durationLabel),
+                    h.td.class("num mono").children(`${row.sharePct}%`),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        h.section
+          .class("card")
+          .children(
+            h.div.class("card-hd").children(h.span("Markdown Embed")),
+            h.div
+              .class("embed")
+              .children(
+                h.code
+                  .attr("id", "embedCode")
+                  .class("mono")
+                  .children(embedSnippet),
+                h.button
+                  .attr("id", "copyBtn")
+                  .attr("type", "button")
+                  .class("btn")
+                  .children("Copy"),
+              ),
           ),
       ),
-      h.div
-        .attr("id", "graphBox")
-        .attr("data-svg-slot", "true")
-        .class(isLight ? "graph-box light" : "graph-box"),
-      h.section
-        .class("card")
-        .children(
-          h.div
-            .class("card-hd")
-            .children(
-              h.span("Critical Path Breakdown"),
-              h.span
-                .class("mono muted-label")
-                .children(
-                  `${formatDuration(criticalActiveSec)} active / ${formatDuration(totalWallSec)} wall`,
-                ),
-            ),
-          h.table.children(
-            h.thead.children(
-              h.tr.children(
-                h.th.class("num").attr("style", "width:42px;").children("#"),
-                h.th("Job"),
-                h.th("Step"),
-                h.th.class("num").children("Duration"),
-                h.th
-                  .class("num")
-                  .attr("style", "width:72px;")
-                  .children("Share"),
-              ),
-            ),
-            h.tbody.children(
-              ...criticalRows.map((row) =>
-                h.tr.children(
-                  h.td.class("num").children(String(row.index)),
-                  h.td.children(
-                    row.jobUrl
-                      ? h.a
-                          .attr("href", row.jobUrl)
-                          .attr("target", "_blank")
-                          .attr("rel", "noopener noreferrer")
-                          .children(row.jobName)
-                      : row.jobName,
-                  ),
-                  h.td.class("step-name").children(row.stepName),
-                  h.td.class("num mono").children(row.durationLabel),
-                  h.td.class("num mono").children(`${row.sharePct}%`),
-                ),
-              ),
-            ),
-          ),
-        ),
-      h.section
-        .class("card")
-        .children(
-          h.div.class("card-hd").children(h.span("Markdown Embed")),
-          h.div
-            .class("embed")
-            .children(
-              h.code
-                .attr("id", "embedCode")
-                .class("mono")
-                .children(embedSnippet),
-              h.button
-                .attr("id", "copyBtn")
-                .attr("type", "button")
-                .class("btn")
-                .children("Copy"),
-            ),
-        ),
+      SiteFooter(h),
     );
   },
 });
 
 export function runPageExtraCss(theme: ThemeName): string {
   const c = PAGE_PALETTES[theme];
+  const isLight = theme === "light";
+  const critPillBg = isLight
+    ? "rgba(217, 119, 6, 0.14)"
+    : "rgba(240, 136, 62, 0.18)";
+  const critPillText = isLight ? "#b45309" : "#ffa657";
   return `
-    .topbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
-    h1 { font-size: 18px; margin: 0; }
-    .meta { font-size: 13px; color: ${c.muted}; margin-top: 3px; }
-    .actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-    .graph-box { margin-bottom: 18px; }
+    .run-header { margin-bottom: 16px; }
+    .run-title-row { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+    h1 { font-size: 20px; margin: 0; color: ${c.title}; letter-spacing: -0.015em; }
+    .meta { font-size: 13px; color: ${c.muted}; margin-top: 6px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+    .stat-pill { font-size: 12px; padding: 2px 7px; border-radius: 5px; background: ${c.card}; border: 1px solid ${c.border}; color: ${c.fg}; }
+    .stat-crit { background: ${critPillBg}; border-color: transparent; color: ${critPillText}; font-weight: 600; }
+    .ext-links { display: flex; gap: 8px; flex-wrap: wrap; }
+    .toolbar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .graph-box { margin-bottom: 20px; }
     .card { overflow: hidden; }
-    .card-hd { padding: 10px 16px; border-bottom: 1px solid ${c.border}; display: flex; justify-content: space-between; align-items: center; font-size: 13px; font-weight: 600; }
+    .card-hd { padding: 11px 16px; border-bottom: 1px solid ${c.border}; display: flex; justify-content: space-between; align-items: center; font-size: 13px; font-weight: 600; }
     .muted-label { color: ${c.muted}; font-weight: 400; }
     table { width: 100%; border-collapse: collapse; font-size: 13px; }
-    th, td { padding: 8px 16px; text-align: left; border-bottom: 1px solid ${c.border}; }
+    th, td { padding: 9px 16px; text-align: left; border-bottom: 1px solid ${c.border}; }
     tr:last-child td { border-bottom: none; }
     th { color: ${c.muted}; font-weight: 500; font-size: 12px; }
     .num { text-align: right; }

@@ -7,7 +7,14 @@ import {
   type RenderOptions,
 } from "../options.ts";
 import { RenderModeSchema, ThemeSchema } from "../schema.ts";
-import { FAVICON_DATA_URI, ModeSwitcher, SegmentedLinks } from "./shared.ts";
+import {
+  FAVICON_DATA_URI,
+  ModeSwitcher,
+  REPO_URL,
+  SegmentedLinks,
+  SiteFooter,
+  SiteHeader,
+} from "./shared.ts";
 
 export const LandingPagePropsSchema = Schema.Struct({
   origin: Schema.String,
@@ -25,9 +32,6 @@ const SITE_TITLE =
   "gha-timeline-graph — GitHub Actions Pipeline Timeline, DAG & Critical Path";
 const SITE_DESCRIPTION =
   "Render duration-proportional GitHub Actions pipeline timelines, Jenkins-style DAGs, and automatic critical-path SVGs for public and private repositories. Zero storage, open source.";
-const REPO_URL = "https://github.com/SebastianSiedler/gha-timeline-graph";
-const MARKETPLACE_URL =
-  "https://github.com/marketplace/actions/github-actions-timeline-graph";
 
 export function buildActionYamlSnippet(opts: RenderOptions): string {
   const withLines: string[] = [];
@@ -128,34 +132,7 @@ export const LandingPage = Html.component({
     const publicSvgExample = `${h.props.origin}/:owner/:repo/runs/:runId.svg${buildRenderQuery(opts)}`;
 
     return h.div.class("page-shell").children(
-      h.header
-        .class("nav")
-        .children(
-          h.a
-            .attr("href", "/")
-            .class("brand")
-            .children(
-              h.span.class("brand-dot").attr("aria-hidden", "true"),
-              h.span("gha-timeline-graph"),
-            ),
-          h.nav
-            .class("nav-links")
-            .attr("aria-label", "Project links")
-            .children(
-              h.a
-                .attr("href", MARKETPLACE_URL)
-                .attr("target", "_blank")
-                .attr("rel", "noopener noreferrer")
-                .class("nav-link")
-                .children("GitHub Action"),
-              h.a
-                .attr("href", REPO_URL)
-                .attr("target", "_blank")
-                .attr("rel", "noopener noreferrer")
-                .class("btn")
-                .children("GitHub ↗"),
-            ),
-        ),
+      SiteHeader(h),
       h.main.children(
         h.section
           .class("hero")
@@ -296,26 +273,7 @@ export const LandingPage = Html.component({
               ),
           ),
       ),
-      h.footer
-        .class("footer")
-        .children(
-          h.span("Built with Effect & Cloudflare Workers"),
-          h.div
-            .class("footer-links")
-            .children(
-              h.a
-                .attr("href", MARKETPLACE_URL)
-                .attr("target", "_blank")
-                .attr("rel", "noopener noreferrer")
-                .children("Marketplace"),
-              h.span("·"),
-              h.a
-                .attr("href", REPO_URL)
-                .attr("target", "_blank")
-                .attr("rel", "noopener noreferrer")
-                .children("Source on GitHub"),
-            ),
-        ),
+      SiteFooter(h),
     );
   },
 });
@@ -326,34 +284,7 @@ export const LANDING_EXTRA_CSS = `
       radial-gradient(900px 420px at 50% -120px, rgba(240, 136, 62, 0.14), transparent 70%),
       #0d1117;
   }
-  .nav {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    margin-bottom: 36px;
-  }
-  .brand {
-    display: inline-flex;
-    align-items: center;
-    gap: 10px;
-    font-size: 15px;
-    font-weight: 600;
-    color: #f0f6fc;
-    text-decoration: none;
-    letter-spacing: -0.01em;
-  }
-  .brand:hover { text-decoration: none; opacity: 0.9; }
-  .brand-dot {
-    width: 10px;
-    height: 10px;
-    border-radius: 3px;
-    background: linear-gradient(135deg, #f0883e, #3fb950);
-    box-shadow: 0 0 12px rgba(240, 136, 62, 0.55);
-  }
-  .nav-links { display: flex; align-items: center; gap: 14px; }
-  .nav-link { font-size: 13px; color: #8b949e; font-weight: 500; }
-  .nav-link:hover { color: #f0f6fc; text-decoration: none; }
+  .nav { border-bottom: none; padding-bottom: 0; margin-bottom: 36px; }
   .hero {
     text-align: center;
     max-width: 740px;
