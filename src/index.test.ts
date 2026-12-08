@@ -177,4 +177,160 @@ describe("Worker HTTP routes", () => {
     );
     assert.equal(badDecode.status, 400);
   });
+
+  it("supports landing page query params and ?show-waits=false across routes", async () => {
+    const landingRes = await worker.fetch(
+      new Request(
+        "https://example.test/?theme=light&mode=compact&show-waits=true",
+      ),
+      {},
+      fakeCtx,
+    );
+    assert.equal(landingRes.status, 200);
+    const landingHtml = await landingRes.text();
+    assert.ok(landingHtml.includes('height="118"'));
+    assert.ok(landingHtml.includes("theme=light&amp;mode=compact"));
+
+    const jobsWithWait: GitHubJob[] = [
+      {
+        ...SAMPLE_JOBS[0],
+        steps: [
+          ...(SAMPLE_JOBS[0].steps ?? []),
+          {
+            name: "Wait for Build",
+            status: "completed",
+            conclusion: "success",
+            number: 3,
+            started_at: iso(10),
+            completed_at: iso(20),
+          },
+        ],
+      },
+    ];
+
+    const svgRes = await worker.fetch(
+      new Request(
+        "https://example.test/encode?format=svg&show-waits=false&theme=light",
+        {
+          method: "POST",
+          body: JSON.stringify({ jobs: jobsWithWait }),
+        },
+      ),
+      {},
+      fakeCtx,
+    );
+    assert.equal(svgRes.status, 200);
+    const svg = await svgRes.text();
+    assert.ok(!svg.includes("Wait for Build"));
+    assert.ok(svg.includes("Run tests"));
+
+    const mdRes = await worker.fetch(
+      new Request(
+        "https://example.test/encode?format=markdown&show-waits=false",
+        {
+          method: "POST",
+          body: JSON.stringify({ jobs: jobsWithWait }),
+        },
+      ),
+      {},
+      fakeCtx,
+    );
+    assert.equal(mdRes.status, 200);
+    const md = await mdRes.text();
+    assert.ok(md.includes("show-waits=false"));
+  });
+
+  it("enforces payload size limits with 413", async () => {
+    const oversizedBody = "a".repeat(512 * 1024 + 10);
+    const encodeRes = await worker.fetch(
+      new Request("https://example.test/encode", {
+        method: "POST",
+        headers: { "Content-Length": String(oversizedBody.length) },
+        body: oversizedBody,
+      }),
+      {},
+      fakeCtx,
+    );
+    assert.equal(encodeRes.status, 413);
+
+    const oversizedD = "a".repeat(16_385);
+    const decodeRes = await worker.fetch(
+      new Request(`https://example.test/render.svg?d=${oversizedD}`),
+      {},
+      fakeCtx,
+    );
+    assert.equal(decodeRes.status, 413);
+  });
+
+  it("fetches public GitHub runs, forwards optional token, and maps upstream errors", async () => {
+    const originalFetch = globalThis.fetch;
+    let capturedAuth: string | null = null;
+    try {
+      globalThis.fetch = (async (
+        _input: RequestInfo | URL,
+        init?: RequestInit,
+      ) => {
+        const headers = new Headers(init?.headers);
+        capturedAuth = headers.get("Authorization");
+        return new Response(JSON.stringify({ jobs: SAMPLE_JOBS }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }) as typeof fetch;
+
+      const svgRes = await worker.fetch(
+        new Request(
+          "https://example.test/octocat/hello-world/runs/12345.svg?show-waits=false",
+        ),
+        { GITHUB_TOKEN: "test-token" },
+        fakeCtx,
+      );
+      assert.equal(svgRes.status, 200);
+      assert.equal(capturedAuth, "Bearer test-token");
+      assert.ok(svgRes.headers.get("cache-control")?.includes("immutable"));
+      const svg = await svgRes.text();
+      assert.ok(svg.includes("Run tests"));
+
+      const htmlRes = await worker.fetch(
+        new Request("https://example.test/octocat/hello-world/runs/12345"),
+        {},
+        fakeCtx,
+      );
+      assert.equal(htmlRes.status, 200);
+      const html = await htmlRes.text();
+      assert.ok(html.includes("octocat/hello-world"));
+
+      // 404 from GitHub API -> 404
+      globalThis.fetch = (async () =>
+        new Response("Not Found", { status: 404 })) as typeof fetch;
+      const notFoundRes = await worker.fetch(
+        new Request("https://example.test/octocat/missing/runs/999"),
+        {},
+        fakeCtx,
+      );
+      assert.equal(notFoundRes.status, 404);
+
+      // 403 rate limit -> 429
+      globalThis.fetch = (async () =>
+        new Response("Forbidden", { status: 403 })) as typeof fetch;
+      const rateLimitRes = await worker.fetch(
+        new Request("https://example.test/octocat/hello-world/runs/999"),
+        {},
+        fakeCtx,
+      );
+      assert.equal(rateLimitRes.status, 429);
+
+      // 500 upstream -> 502
+      globalThis.fetch = (async () =>
+        new Response("Server Error", { status: 500 })) as typeof fetch;
+      const upstreamErrRes = await worker.fetch(
+        new Request("https://example.test/octocat/hello-world/runs/999"),
+        {},
+        fakeCtx,
+      );
+      assert.equal(upstreamErrRes.status, 502);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
 });

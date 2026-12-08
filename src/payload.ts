@@ -1,5 +1,6 @@
 import * as Effect from "effect/Effect";
 import { BadRequestError, PayloadTooLargeError } from "./errors.ts";
+import { shouldIgnorePostStep, shouldIgnoreStep } from "./options.ts";
 import {
   type CompactPayload,
   type CompactStep,
@@ -269,14 +270,7 @@ export function compactJobs(
 
       const steps: CompactStep[] = [];
       for (const step of job.steps ?? []) {
-        if (
-          step.conclusion === "skipped" ||
-          step.status === "queued" ||
-          !step.started_at ||
-          step.name === "Parallel group" ||
-          step.name === "Set up job" ||
-          step.name === "Complete job"
-        ) {
+        if (shouldIgnoreStep(step) || !step.started_at) {
           continue;
         }
         const ss = Math.max(
@@ -289,7 +283,7 @@ export function compactJobs(
               Math.floor(Date.parse(step.completed_at) / 1000) - baseSec,
             )
           : Math.max(ss, nowSec - baseSec);
-        if (step.name.startsWith("Post ") && se - ss < 2) {
+        if (shouldIgnorePostStep(step.name, se - ss)) {
           continue;
         }
         const sc = encodeConclusion(step.status, step.conclusion);

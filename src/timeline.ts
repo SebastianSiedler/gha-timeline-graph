@@ -1,4 +1,5 @@
-import type { GitHubJob } from "./schema.ts";
+import { shouldIgnorePostStep, shouldIgnoreStep } from "./options.ts";
+import type { GitHubJob, GitHubStep } from "./schema.ts";
 
 export type { GitHubJob, GitHubJobsResponse, GitHubStep } from "./schema.ts";
 
@@ -51,11 +52,6 @@ export interface TimelineModel {
 
 const CROSS_JOB_WAIT_REGEX = /wait for (.+?)\s+job\b/i;
 const STEP_WAIT_REGEX = /^wait for (.+)/i;
-const IGNORED_STEP_NAMES = new Set([
-  "Parallel group",
-  "Set up job",
-  "Complete job",
-]);
 
 function toEpochSec(iso: string | null | undefined): number | null {
   if (!iso) {
@@ -96,10 +92,130 @@ export function formatTick(seconds: number): string {
   return `${mins}:${String(rem).padStart(2, "0")}`;
 }
 
+export function isWaitStepName(name: string): boolean {
+  return STEP_WAIT_REGEX.test(name) || CROSS_JOB_WAIT_REGEX.test(name);
+}
+
+function toTimelineStep(
+  rawJob: GitHubJob,
+  rawStep: GitHubStep,
+  nowSec: number,
+): TimelineStep | null {
+  if (shouldIgnoreStep(rawStep)) {
+    return null;
+  }
+  const startSec = toEpochSec(rawStep.started_at);
+  if (startSec === null) {
+    return null;
+  }
+  const endSec = toEpochSec(rawStep.completed_at) ?? nowSec;
+  const clampedEnd = Math.max(startSec, endSec);
+  const durationSec = Math.max(0, clampedEnd - startSec);
+
+  if (shouldIgnorePostStep(rawStep.name, durationSec)) {
+    return null;
+  }
+
+  const kind: StepKind =
+    rawStep.status !== "completed"
+      ? "in_progress"
+      : rawStep.conclusion === "failure"
+        ? "failure"
+        : "normal";
+
+  return {
+    key: `${rawJob.id}:${rawStep.number}`,
+    jobId: rawJob.id,
+    jobName: rawJob.name,
+    number: rawStep.number,
+    name: rawStep.name,
+    status: rawStep.status,
+    conclusion: rawStep.conclusion,
+    startSec,
+    endSec: clampedEnd,
+    durationSec,
+    isBackground: false,
+    kind,
+  };
+}
+
+function markBackgroundSteps(steps: TimelineStep[]): void {
+  for (let i = 0; i < steps.length - 1; i += 1) {
+    const curr = steps[i];
+    const next = steps[i + 1];
+    if (
+      !isWaitStepName(curr.name) &&
+      curr.endSec > next.endSec + 1 &&
+      next.startSec <= curr.startSec + 1
+    ) {
+      const following = steps[i + 2];
+      if (
+        following &&
+        following.startSec >= next.endSec - 1 &&
+        following.startSec < curr.endSec
+      ) {
+        curr.isBackground = true;
+      }
+    }
+  }
+}
+
+function normalizeJobs(
+  rawJobs: readonly GitHubJob[],
+  nowSec: number,
+  excludeJobName?: string,
+): TimelineJob[] {
+  const jobs: TimelineJob[] = [];
+
+  for (const rawJob of rawJobs) {
+    if (excludeJobName && rawJob.name === excludeJobName) {
+      continue;
+    }
+    if (rawJob.conclusion === "skipped") {
+      continue;
+    }
+
+    const steps: TimelineStep[] = [];
+    for (const rawStep of rawJob.steps ?? []) {
+      const step = toTimelineStep(rawJob, rawStep, nowSec);
+      if (step) {
+        steps.push(step);
+      }
+    }
+
+    if (steps.length === 0) {
+      continue;
+    }
+
+    markBackgroundSteps(steps);
+
+    const jobStart =
+      toEpochSec(rawJob.started_at) ??
+      Math.min(...steps.map((s) => s.startSec));
+    const jobEnd =
+      toEpochSec(rawJob.completed_at) ??
+      Math.max(...steps.map((s) => s.endSec));
+
+    jobs.push({
+      id: rawJob.id,
+      name: rawJob.name,
+      htmlUrl: rawJob.html_url,
+      status: rawJob.status,
+      conclusion: rawJob.conclusion,
+      startSec: jobStart,
+      endSec: Math.max(jobStart, jobEnd),
+      durationSec: Math.max(0, jobEnd - jobStart),
+      steps,
+    });
+  }
+
+  return jobs;
+}
+
 function findUpstreamByWaitStep(
   step: TimelineStep,
-  jobs: TimelineJob[],
-  visitedJobIds: Set<number>,
+  jobs: readonly TimelineJob[],
+  visitedJobIds: ReadonlySet<number>,
 ): TimelineJob | null {
   const match = CROSS_JOB_WAIT_REGEX.exec(step.name);
   if (!match) {
@@ -131,11 +247,9 @@ function findUpstreamByWaitStep(
 
 function findUpstreamByNeedsTiming(
   currentJob: TimelineJob,
-  jobs: TimelineJob[],
-  visitedJobIds: Set<number>,
+  jobs: readonly TimelineJob[],
+  visitedJobIds: ReadonlySet<number>,
 ): TimelineJob | null {
-  // If another job finished shortly before `currentJob` started, it's likely an
-  // upstream `needs:` dependency that gated `currentJob`.
   let best: TimelineJob | null = null;
   for (const job of jobs) {
     if (visitedJobIds.has(job.id) || job.id === currentJob.id) {
@@ -151,179 +265,44 @@ function findUpstreamByNeedsTiming(
   return best;
 }
 
-export function buildTimeline(
-  rawJobs: readonly GitHubJob[],
-  options: {
-    nowSec?: number;
-    excludeJobName?: string;
-    showWaits?: boolean;
-  } = {},
-): TimelineModel {
-  const nowSec = options.nowSec ?? Math.floor(Date.now() / 1000);
-  const workflowName = rawJobs[0]?.workflow_name ?? "Workflow";
-
-  const isCompleted =
-    rawJobs.length > 0 && rawJobs.every((j) => j.status === "completed");
-
-  const jobs: TimelineJob[] = [];
-
-  for (const rawJob of rawJobs) {
-    if (options.excludeJobName && rawJob.name === options.excludeJobName) {
-      continue;
-    }
-    if (rawJob.conclusion === "skipped") {
-      continue;
-    }
-
-    const rawSteps = rawJob.steps ?? [];
-    const steps: TimelineStep[] = [];
-
-    // First pass: collect real steps
-    for (const rawStep of rawSteps) {
-      if (rawStep.conclusion === "skipped" || rawStep.status === "queued") {
-        continue;
-      }
-      if (IGNORED_STEP_NAMES.has(rawStep.name)) {
-        continue;
-      }
-      const startSec = toEpochSec(rawStep.started_at);
-      if (startSec === null) {
-        continue;
-      }
-      const endSec = toEpochSec(rawStep.completed_at) ?? nowSec;
-      const clampedEnd = Math.max(startSec, endSec);
-      const durationSec = Math.max(0, clampedEnd - startSec);
-
-      if (rawStep.name.startsWith("Post ") && durationSec < 2) {
-        continue;
-      }
-
-      const kind: StepKind =
-        rawStep.status !== "completed"
-          ? "in_progress"
-          : rawStep.conclusion === "failure"
-            ? "failure"
-            : "normal";
-
-      steps.push({
-        key: `${rawJob.id}:${rawStep.number}`,
-        jobId: rawJob.id,
-        jobName: rawJob.name,
-        number: rawStep.number,
-        name: rawStep.name,
-        status: rawStep.status,
-        conclusion: rawStep.conclusion,
-        startSec,
-        endSec: clampedEnd,
-        durationSec,
-        isBackground: false,
-        kind,
-      });
-    }
-
-    if (steps.length === 0) {
-      continue;
-    }
-
-    // Mark background steps (steps that continue running after the next step starts,
-    // excluding steps inside the same parallel group by checking if they started
-    // before a non-overlapping foreground step).
-    for (let i = 0; i < steps.length - 1; i += 1) {
-      const curr = steps[i];
-      const next = steps[i + 1];
-      if (
-        !STEP_WAIT_REGEX.test(curr.name) &&
-        !CROSS_JOB_WAIT_REGEX.test(curr.name) &&
-        curr.endSec > next.endSec + 1 &&
-        next.startSec <= curr.startSec + 1
-      ) {
-        // Check if this looks like a `background: true` step followed by short foreground steps
-        const following = steps[i + 2];
-        if (
-          following &&
-          following.startSec >= next.endSec - 1 &&
-          following.startSec < curr.endSec
-        ) {
-          curr.isBackground = true;
-        }
-      }
-    }
-
-    const jobStart =
-      toEpochSec(rawJob.started_at) ??
-      Math.min(...steps.map((s) => s.startSec));
-    const jobEnd =
-      toEpochSec(rawJob.completed_at) ??
-      Math.max(...steps.map((s) => s.endSec));
-
-    jobs.push({
-      id: rawJob.id,
-      name: rawJob.name,
-      htmlUrl: rawJob.html_url,
-      status: rawJob.status,
-      conclusion: rawJob.conclusion,
-      startSec: jobStart,
-      endSec: Math.max(jobStart, jobEnd),
-      durationSec: Math.max(0, jobEnd - jobStart),
-      steps,
-    });
-  }
-
-  if (jobs.length === 0) {
-    return {
-      workflowName,
-      isCompleted,
-      runStartSec: nowSec,
-      runEndSec: nowSec,
-      totalWallSec: 0,
-      criticalActiveSec: 0,
-      jobs: [],
-      criticalSteps: [],
-      criticalLinks: [],
-    };
-  }
-
-  const allSteps = jobs.flatMap((j) => j.steps);
-  const runStartSec = Math.min(
-    ...jobs.map((j) => j.startSec),
-    ...allSteps.map((s) => s.startSec),
-  );
-  const runEndSec = Math.max(
-    ...jobs.map((j) => j.endSec),
-    ...allSteps.map((s) => s.endSec),
-  );
-  const totalWallSec = Math.max(1, runEndSec - runStartSec);
-
-  // If a job started significantly after the run began and wasn't gated by an
-  // upstream `needs:` job in this run, prepend a "Queued (runner / concurrency)"
-  // wait bar so the gap before its first step is explained visually.
+function prependQueuedWaitBars(
+  jobs: TimelineJob[],
+  runStartSec: number,
+): Set<string> {
   const syntheticQueuedKeys = new Set<string>();
   for (const job of jobs) {
     const queueSec = job.startSec - runStartSec;
-    if (queueSec >= 3) {
-      const upstream = findUpstreamByNeedsTiming(job, jobs, new Set([job.id]));
-      if (!upstream) {
-        const key = `${job.id}:queued`;
-        syntheticQueuedKeys.add(key);
-        job.steps.unshift({
-          key,
-          jobId: job.id,
-          jobName: job.name,
-          number: 0,
-          name: "Queued (runner / concurrency)",
-          status: "completed",
-          conclusion: "success",
-          startSec: runStartSec,
-          endSec: job.startSec,
-          durationSec: queueSec,
-          isBackground: false,
-          kind: "wait",
-        });
-      }
+    if (queueSec < 3) {
+      continue;
     }
+    const upstream = findUpstreamByNeedsTiming(job, jobs, new Set([job.id]));
+    if (upstream) {
+      continue;
+    }
+    const key = `${job.id}:queued`;
+    syntheticQueuedKeys.add(key);
+    job.steps.unshift({
+      key,
+      jobId: job.id,
+      jobName: job.name,
+      number: 0,
+      name: "Queued (runner / concurrency)",
+      status: "completed",
+      conclusion: "success",
+      startSec: runStartSec,
+      endSec: job.startSec,
+      durationSec: queueSec,
+      isBackground: false,
+      kind: "wait",
+    });
   }
+  return syntheticQueuedKeys;
+}
 
-  // Trace critical path backwards from the job whose last step finished latest.
+function findLatestFinishingJob(jobs: readonly TimelineJob[]): {
+  job: TimelineJob;
+  maxEnd: number;
+} {
   let currentJob = jobs[0];
   let currentMaxEnd = Math.max(...currentJob.steps.map((s) => s.endSec));
   for (const job of jobs.slice(1)) {
@@ -336,11 +315,20 @@ export function buildTimeline(
       currentMaxEnd = jobMaxEnd;
     }
   }
+  return { job: currentJob, maxEnd: currentMaxEnd };
+}
+
+function traceCriticalPath(
+  jobs: readonly TimelineJob[],
+  syntheticQueuedKeys: ReadonlySet<string>,
+): TimelineStep[] {
+  const latest = findLatestFinishingJob(jobs);
+  let currentJob = latest.job;
+  let cursor = latest.maxEnd;
 
   const visitedJobIds = new Set<number>();
   const visitedStepKeys = new Set<string>();
   const criticalStepsReversed: TimelineStep[] = [];
-  let cursor = currentMaxEnd;
 
   while (true) {
     const candidates = currentJob.steps.filter(
@@ -352,7 +340,6 @@ export function buildTimeline(
     );
 
     if (candidates.length === 0) {
-      // Check if this job was gated by a standard `needs:` upstream job.
       visitedJobIds.add(currentJob.id);
       const needsUpstream = findUpstreamByNeedsTiming(
         currentJob,
@@ -398,33 +385,82 @@ export function buildTimeline(
     cursor = chosen.startSec;
   }
 
-  const showWaits = options.showWaits ?? true;
-  const isWaitStep = (step: TimelineStep): boolean =>
-    STEP_WAIT_REGEX.test(step.name) || CROSS_JOB_WAIT_REGEX.test(step.name);
+  return criticalStepsReversed.reverse();
+}
 
-  const visibleJobs = showWaits
-    ? jobs
-    : jobs
-        .map((job) => ({
-          ...job,
-          steps: job.steps.filter((s) => !isWaitStep(s)),
-        }))
-        .filter((job) => job.steps.length > 0);
-
-  const criticalSteps = showWaits
-    ? criticalStepsReversed.reverse()
-    : criticalStepsReversed.reverse().filter((s) => !isWaitStep(s));
-  const criticalLinks: CriticalLink[] = [];
+function buildCriticalLinks(
+  criticalSteps: readonly TimelineStep[],
+): CriticalLink[] {
+  const links: CriticalLink[] = [];
   for (let i = 0; i < criticalSteps.length - 1; i += 1) {
     const from = criticalSteps[i];
     const to = criticalSteps[i + 1];
-    criticalLinks.push({
+    links.push({
       fromKey: from.key,
       toKey: to.key,
       crossJob: from.jobId !== to.jobId,
     });
   }
+  return links;
+}
 
+export function buildTimeline(
+  rawJobs: readonly GitHubJob[],
+  options: {
+    nowSec?: number;
+    excludeJobName?: string;
+    showWaits?: boolean;
+  } = {},
+): TimelineModel {
+  const nowSec = options.nowSec ?? Math.floor(Date.now() / 1000);
+  const workflowName = rawJobs[0]?.workflow_name ?? "Workflow";
+  const isCompleted =
+    rawJobs.length > 0 && rawJobs.every((j) => j.status === "completed");
+
+  const jobs = normalizeJobs(rawJobs, nowSec, options.excludeJobName);
+  if (jobs.length === 0) {
+    return {
+      workflowName,
+      isCompleted,
+      runStartSec: nowSec,
+      runEndSec: nowSec,
+      totalWallSec: 0,
+      criticalActiveSec: 0,
+      jobs: [],
+      criticalSteps: [],
+      criticalLinks: [],
+    };
+  }
+
+  const allSteps = jobs.flatMap((j) => j.steps);
+  const runStartSec = Math.min(
+    ...jobs.map((j) => j.startSec),
+    ...allSteps.map((s) => s.startSec),
+  );
+  const runEndSec = Math.max(
+    ...jobs.map((j) => j.endSec),
+    ...allSteps.map((s) => s.endSec),
+  );
+  const totalWallSec = Math.max(1, runEndSec - runStartSec);
+
+  const syntheticQueuedKeys = prependQueuedWaitBars(jobs, runStartSec);
+  const tracedCritical = traceCriticalPath(jobs, syntheticQueuedKeys);
+
+  const showWaits = options.showWaits ?? true;
+  const visibleJobs = showWaits
+    ? jobs
+    : jobs
+        .map((job) => ({
+          ...job,
+          steps: job.steps.filter((s) => !isWaitStepName(s.name)),
+        }))
+        .filter((job) => job.steps.length > 0);
+
+  const criticalSteps = showWaits
+    ? tracedCritical
+    : tracedCritical.filter((s) => !isWaitStepName(s.name));
+
+  const criticalLinks = buildCriticalLinks(criticalSteps);
   const criticalActiveSec = criticalSteps.reduce(
     (sum, s) => sum + s.durationSec,
     0,
