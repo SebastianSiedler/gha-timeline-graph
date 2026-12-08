@@ -51,7 +51,8 @@ runs:
         if [ "$CRITICAL_ONLY" = "true" ] || [ "$CRITICAL_ONLY" = "1" ]; then
           EXTRA_QUERY="${EXTRA_QUERY}&critical-only=true"
         fi
-        gh api "repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/jobs?per_page=100" \
+        gh api --paginate --slurp "repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/jobs?per_page=100" \
+          | node -e 'const pages = JSON.parse(require("node:fs").readFileSync(0, "utf8")); process.stdout.write(JSON.stringify({ jobs: pages.flatMap((p) => p.jobs || []) }));' \
           | curl -fsSL -X POST \
               -H "Content-Type: application/json" \
               --data-binary @- \

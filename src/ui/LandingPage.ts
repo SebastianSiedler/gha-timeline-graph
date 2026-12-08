@@ -83,6 +83,7 @@ export const LandingPage = Html.component({
   update: ($) => $.model,
   head: ({ props }) => {
     const canonical = `${props.origin}/`;
+    const ogImage = `${props.origin}/og.png`;
     return [
       Head.title(SITE_TITLE),
       HtmlHead.lang("en"),
@@ -92,9 +93,14 @@ export const LandingPage = Html.component({
       HtmlHead.meta({ property: "og:title", content: SITE_TITLE }),
       HtmlHead.meta({ property: "og:description", content: SITE_DESCRIPTION }),
       HtmlHead.meta({ property: "og:url", content: canonical }),
+      HtmlHead.meta({ property: "og:image", content: ogImage }),
+      HtmlHead.meta({ property: "og:image:type", content: "image/png" }),
+      HtmlHead.meta({ property: "og:image:width", content: "1200" }),
+      HtmlHead.meta({ property: "og:image:height", content: "630" }),
       HtmlHead.meta({ name: "twitter:card", content: "summary_large_image" }),
       HtmlHead.meta({ name: "twitter:title", content: SITE_TITLE }),
       HtmlHead.meta({ name: "twitter:description", content: SITE_DESCRIPTION }),
+      HtmlHead.meta({ name: "twitter:image", content: ogImage }),
       HtmlHead.link({ rel: "canonical", href: canonical }),
       HtmlHead.link({
         rel: "icon",
