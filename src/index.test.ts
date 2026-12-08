@@ -389,14 +389,32 @@ describe("Worker HTTP routes", () => {
     }
   });
 
-  it("wires og:image and twitter:image to /og.png on landing HTML", async () => {
+  it("wires full OpenGraph, Twitter, and og:site_name tags on landing HTML", async () => {
     const landingRes = await worker.fetch(
       new Request("https://example.test/"),
       {},
       fakeCtx,
     );
     const html = await landingRes.text();
-    assert.ok(html.includes('property="og:image"'));
-    assert.ok(html.includes('content="https://example.test/og.png"'));
+    assert.ok(html.includes("<title>gha-timeline-graph"));
+    assert.ok(
+      html.includes('property="og:site_name" content="gha-timeline-graph"'),
+    );
+    assert.ok(html.includes('property="og:title"'));
+    assert.ok(html.includes('property="og:description"'));
+    assert.ok(
+      html.includes(
+        'property="og:image" content="https://example.test/og.png"',
+      ),
+    );
+    assert.ok(
+      html.includes('name="twitter:card" content="summary_large_image"'),
+    );
+    assert.ok(
+      html.includes(
+        'name="twitter:image" content="https://example.test/og.png"',
+      ),
+    );
+    assert.ok(html.includes('type="application/ld+json"'));
   });
 });
