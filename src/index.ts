@@ -9,7 +9,6 @@ import {
   PayloadTooLargeError,
 } from "./errors.ts";
 import { renderLandingHtmlEffect, renderRunHtmlEffect } from "./html.ts";
-import { getOgImageBytes } from "./og-image.ts";
 import {
   buildRenderQuery,
   parseRenderOptions,
@@ -421,17 +420,6 @@ function routeRequest(
       new Response(FAVICON_SVG, {
         headers: {
           "Content-Type": "image/svg+xml; charset=utf-8",
-          "Cache-Control": "public, max-age=86400",
-        },
-      }),
-    );
-  }
-
-  if (url.pathname === "/og.png") {
-    return Effect.succeed(
-      new Response(getOgImageBytes(), {
-        headers: {
-          "Content-Type": "image/png",
           "Cache-Control": "public, max-age=86400",
         },
       }),
