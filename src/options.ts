@@ -11,12 +11,14 @@ export interface RenderOptions {
   theme: ThemeName;
   mode: RenderMode;
   showWaits: boolean;
+  criticalOnly: boolean;
 }
 
 export const DEFAULT_RENDER_OPTIONS: RenderOptions = {
   theme: "dark",
   mode: "timeline",
   showWaits: true,
+  criticalOnly: false,
 };
 
 export function parseRenderOptions(
@@ -30,6 +32,10 @@ export function parseRenderOptions(
     theme: rawTheme === null ? merged.theme : parseTheme(rawTheme),
     mode: rawMode === null ? merged.mode : parseRenderMode(rawMode),
     showWaits: parseBoolParam(params.get("show-waits"), merged.showWaits),
+    criticalOnly: parseBoolParam(
+      params.get("critical-only"),
+      merged.criticalOnly,
+    ),
   };
 }
 
@@ -52,6 +58,12 @@ export function buildRenderQuery(
     opts.showWaits !== DEFAULT_RENDER_OPTIONS.showWaits
   ) {
     q.set("show-waits", String(opts.showWaits));
+  }
+  if (
+    extra.includeDefaults ||
+    opts.criticalOnly !== DEFAULT_RENDER_OPTIONS.criticalOnly
+  ) {
+    q.set("critical-only", String(opts.criticalOnly));
   }
   const str = q.toString();
   return str ? `?${str}` : "";

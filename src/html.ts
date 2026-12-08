@@ -131,17 +131,6 @@ function renderPageShell(params: {
 </html>`;
 }
 
-const CRIT_TOGGLE_SCRIPT = `
-  const graphBox = document.getElementById("graphBox");
-  const critToggle = document.getElementById("critToggle");
-  let critOnly = false;
-  critToggle.addEventListener("click", () => {
-    critOnly = !critOnly;
-    graphBox.classList.toggle("crit-only", critOnly);
-    critToggle.textContent = critOnly ? "Show all steps" : "Highlight critical path only";
-  });
-`;
-
 function renderModeSwitcher(
   currentMode: RenderMode,
   hrefForMode: (mode: RenderMode) => string,
@@ -168,12 +157,17 @@ export function renderLandingHtml(
     theme: options.theme ?? "dark",
     mode: options.mode ?? "timeline",
     showWaits: options.showWaits ?? false,
+    criticalOnly: options.criticalOnly ?? false,
   };
 
   const model = buildTimeline(compactPayloadToJobs(EXAMPLE_PAYLOAD), {
     showWaits: opts.showWaits,
   });
-  const svg = renderSvg(model, { theme: opts.theme, mode: opts.mode });
+  const svg = renderSvg(model, {
+    theme: opts.theme,
+    mode: opts.mode,
+    criticalOnly: opts.criticalOnly,
+  });
 
   const landingHref = (patch: Partial<RenderOptions>): string =>
     `/${buildRenderQuery({ ...opts, ...patch }, { includeDefaults: true })}`;
@@ -185,6 +179,11 @@ export function renderLandingHtml(
   }
   if (opts.showWaits !== DEFAULT_RENDER_OPTIONS.showWaits) {
     actionWithLines.push(`          show-waits: ${String(opts.showWaits)}`);
+  }
+  if (opts.criticalOnly !== DEFAULT_RENDER_OPTIONS.criticalOnly) {
+    actionWithLines.push(
+      `          critical-only: ${String(opts.criticalOnly)}`,
+    );
   }
   const actionYaml = [
     "  summary:",
@@ -239,7 +238,7 @@ export function renderLandingHtml(
             <a href="${escapeXml(landingHref({ showWaits: false }))}" class="${!opts.showWaits ? "active" : ""}">Hide waits</a>
             <a href="${escapeXml(landingHref({ showWaits: true }))}" class="${opts.showWaits ? "active" : ""}">Show waits</a>
           </div>
-          <button id="critToggle" type="button" class="btn">Highlight critical path only</button>
+          <a href="${escapeXml(landingHref({ criticalOnly: !opts.criticalOnly }))}" class="btn">${opts.criticalOnly ? "Show all steps" : "Highlight critical path only"}</a>
         </div>
       </div>
       <div id="graphBox" class="graph-box${opts.theme === "light" ? " light" : ""}">${svg}</div>
@@ -268,7 +267,7 @@ export function renderLandingHtml(
     </div>
   `;
 
-  const script = `${CRIT_TOGGLE_SCRIPT}
+  const script = `
     const copyYamlBtn = document.getElementById("copyYamlBtn");
     copyYamlBtn.addEventListener("click", async () => {
       const text = document.getElementById("actionYamlCode").textContent || "";
@@ -312,6 +311,7 @@ export function renderRunHtml(
     theme: ThemeName;
     mode?: RenderMode;
     showWaits?: boolean;
+    criticalOnly?: boolean;
   },
 ): string {
   const { owner, repo, runId, encodedPayload, origin } = params;
@@ -319,8 +319,13 @@ export function renderRunHtml(
     theme: params.theme,
     mode: params.mode ?? DEFAULT_RENDER_OPTIONS.mode,
     showWaits: params.showWaits ?? DEFAULT_RENDER_OPTIONS.showWaits,
+    criticalOnly: params.criticalOnly ?? DEFAULT_RENDER_OPTIONS.criticalOnly,
   };
-  const svg = renderSvg(model, { theme: opts.theme, mode: opts.mode });
+  const svg = renderSvg(model, {
+    theme: opts.theme,
+    mode: opts.mode,
+    criticalOnly: opts.criticalOnly,
+  });
   const isLight = opts.theme === "light";
   const nextTheme: ThemeName = isLight ? "dark" : "light";
 
@@ -350,6 +355,10 @@ export function renderRunHtml(
     );
   const showWaitsHref = buildRenderQuery(
     { ...opts, showWaits: !opts.showWaits },
+    { d: encodedPayload, includeDefaults: true },
+  );
+  const criticalOnlyHref = buildRenderQuery(
+    { ...opts, criticalOnly: !opts.criticalOnly },
     { d: encodedPayload, includeDefaults: true },
   );
   const rawSvgHref = `${routeBase}.svg${buildRenderQuery(opts, { d: encodedPayload, includeDefaults: true })}`;
@@ -410,7 +419,7 @@ export function renderRunHtml(
       </div>
       <div class="actions">
         ${renderModeSwitcher(opts.mode, runModeHref)}
-        <button id="critToggle" type="button" class="btn">Highlight critical path only</button>
+        <a class="btn" href="${escapeXml(criticalOnlyHref)}">${opts.criticalOnly ? "Show all steps" : "Highlight critical path only"}</a>
         <a class="btn" href="${escapeXml(showWaitsHref)}">${opts.showWaits ? "Hide wait steps" : "Show wait steps"}</a>
         <a class="btn" href="${escapeXml(themeHref)}">${isLight ? "Dark mode" : "Light mode"}</a>
         <a class="btn" href="${escapeXml(rawSvgHref)}" target="_blank" rel="noopener noreferrer">Raw SVG</a>
@@ -448,7 +457,7 @@ export function renderRunHtml(
     </div>
   `;
 
-  const script = `${CRIT_TOGGLE_SCRIPT}
+  const script = `
     const copyBtn = document.getElementById("copyBtn");
     copyBtn.addEventListener("click", async () => {
       const text = document.getElementById("embedCode").textContent || "";

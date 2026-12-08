@@ -254,9 +254,10 @@ function renderStatusIcon(
 
 export function renderDagSvg(
   model: TimelineModel,
-  options: { theme?: ThemeName; title?: string } = {},
+  options: { theme?: ThemeName; title?: string; criticalOnly?: boolean } = {},
 ): string {
   const theme = options.theme ?? "dark";
+  const criticalOnly = Boolean(options.criticalOnly);
   const p = DAG_PALETTES[theme];
   const dag = buildDag(model);
 
@@ -468,7 +469,8 @@ export function renderDagSvg(
     const stroke = isCrit ? p.critStroke : p.rail;
     const width = isCrit ? 2.25 : 1.75;
     const dashAttr = dashed ? ' stroke-dasharray="5 3"' : "";
-    const el = `<path d="${d}" fill="none" stroke="${stroke}" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round"${dashAttr} />`;
+    const opacityAttr = criticalOnly && !isCrit ? ' stroke-opacity="0.22"' : "";
+    const el = `<path d="${d}" fill="none" stroke="${stroke}" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round"${dashAttr}${opacityAttr} />`;
     if (isCrit) {
       critRails.push(el);
     } else {
@@ -575,8 +577,9 @@ export function renderDagSvg(
       const durColor = isCrit ? p.critText : p.mutedText;
       const labelWeight = isCrit ? "600" : "400";
 
+      const opacityAttr = criticalOnly && !isCrit ? ' opacity="0.22"' : "";
       parts.push(
-        `<g class="step-row" data-kind="${step.kind}" data-key="${escapeXml(step.key)}">`,
+        `<g class="step-row" data-kind="${step.kind}" data-key="${escapeXml(step.key)}"${opacityAttr}>`,
         `<title>${escapeXml(`${step.jobName} · ${step.name} (${dur})`)}</title>`,
         renderStatusIcon(step, cx, cy, p),
         `<text x="${cx}" y="${(cy + 26).toFixed(1)}" fill="${labelColor}" font-size="11" font-weight="${labelWeight}" text-anchor="middle">${escapeXml(truncate(step.name, 20))}</text>`,

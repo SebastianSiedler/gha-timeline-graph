@@ -131,9 +131,10 @@ function computeTicks(totalSec: number): number[] {
 
 export function renderTimelineSvg(
   model: TimelineModel,
-  options: { theme?: ThemeName; title?: string } = {},
+  options: { theme?: ThemeName; title?: string; criticalOnly?: boolean } = {},
 ): string {
   const theme = options.theme ?? "dark";
+  const criticalOnly = Boolean(options.criticalOnly);
   const p = PALETTES[theme];
 
   const WIDTH = 1040;
@@ -268,8 +269,9 @@ export function renderTimelineSvg(
       const nameWeight = isCrit || isFail ? "600" : "400";
       const maxLabelChars = row.isBackground ? 28 : 32;
 
+      const opacityAttr = criticalOnly && !isCrit ? ' opacity="0.22"' : "";
       parts.push(
-        `<g class="step-row" data-kind="${row.kind}" data-key="${escapeXml(row.key)}">`,
+        `<g class="step-row" data-kind="${row.kind}" data-key="${escapeXml(row.key)}"${opacityAttr}>`,
         `<title>${escapeXml(`${row.jobName} · ${row.name} (${formatDuration(row.durationSec)})`)}</title>`,
         `<text x="24" y="${row.cy + 4}" fill="${nameFill}" font-size="12" font-weight="${nameWeight}">${escapeXml(truncate(row.name, maxLabelChars))}</text>`,
       );
@@ -331,26 +333,53 @@ export function renderTimelineSvg(
     }
   }
 
-  // Smooth Bézier connectors along the critical path
+  // Cross-job critical-path connectors only (intra-job orange bars already chain end-to-start)
   for (const link of model.criticalLinks) {
+    if (!link.crossJob) {
+      continue;
+    }
     const a = posByKey.get(link.fromKey);
     const b = posByKey.get(link.toKey);
     if (!a || !b) {
       continue;
     }
     const x1 = a.x + a.w;
-    const y1 = a.cy;
     const x2 = b.x;
-    const y2 = b.cy;
+    const goingDown = b.cy >= a.cy;
 
-    if (link.crossJob) {
-      const ctrl1X = Math.max(x1, x2) + 14;
+    if (x2 <= x1 + 3) {
+      const x = x2;
+      const ay = goingDown ? a.y + BAR_H : a.y;
+      const by = goingDown ? b.y : b.y + BAR_H;
+      const endY = by + (goingDown ? -2 : 2);
       parts.push(
-        `<path d="M ${x1.toFixed(1)} ${y1.toFixed(1)} C ${ctrl1X.toFixed(1)} ${y1.toFixed(1)}, ${(x2 - 14).toFixed(1)} ${y2.toFixed(1)}, ${(x2 - 2).toFixed(1)} ${y2.toFixed(1)}" fill="none" stroke="${p.critStroke}" stroke-width="1.75" stroke-dasharray="4 2" marker-end="url(#arrowCrit)" />`,
+        `<path d="M ${x.toFixed(1)} ${ay.toFixed(1)} L ${x.toFixed(1)} ${endY.toFixed(1)}" fill="none" stroke="${p.critStroke}" stroke-width="1.75" stroke-dasharray="4 2" marker-end="url(#arrowCrit)" />`,
+      );
+      continue;
+    }
+
+    const y1 = a.cy;
+    const y2 = b.cy;
+    const endX = x2 - 2;
+    const dy = y2 - y1;
+    const midX = (x1 + endX) / 2;
+    if (Math.abs(dy) < 0.5) {
+      parts.push(
+        `<path d="M ${x1.toFixed(1)} ${y1.toFixed(1)} L ${endX.toFixed(1)} ${y2.toFixed(1)}" fill="none" stroke="${p.critStroke}" stroke-width="1.75" stroke-dasharray="4 2" marker-end="url(#arrowCrit)" />`,
       );
     } else {
+      const sy = Math.sign(dy);
+      const r = Math.min(6, Math.abs(dy) / 2, Math.abs(endX - x1) / 2);
+      const d = [
+        `M ${x1.toFixed(1)} ${y1.toFixed(1)}`,
+        `L ${(midX - r).toFixed(1)} ${y1.toFixed(1)}`,
+        `Q ${midX.toFixed(1)} ${y1.toFixed(1)}, ${midX.toFixed(1)} ${(y1 + sy * r).toFixed(1)}`,
+        `L ${midX.toFixed(1)} ${(y2 - sy * r).toFixed(1)}`,
+        `Q ${midX.toFixed(1)} ${y2.toFixed(1)}, ${(midX + r).toFixed(1)} ${y2.toFixed(1)}`,
+        `L ${endX.toFixed(1)} ${y2.toFixed(1)}`,
+      ].join(" ");
       parts.push(
-        `<path d="M ${x1.toFixed(1)} ${y1.toFixed(1)} C ${(x1 + 10).toFixed(1)} ${y1.toFixed(1)}, ${(x2 - 10).toFixed(1)} ${y2.toFixed(1)}, ${x2.toFixed(1)} ${y2.toFixed(1)}" fill="none" stroke="${p.critStroke}" stroke-width="1.5" stroke-opacity="0.75" />`,
+        `<path d="${d}" fill="none" stroke="${p.critStroke}" stroke-width="1.75" stroke-dasharray="4 2" marker-end="url(#arrowCrit)" />`,
       );
     }
   }
@@ -455,7 +484,12 @@ export function renderCompactSvg(
 
 export function renderSvg(
   model: TimelineModel,
-  options: { theme?: ThemeName; mode?: RenderMode; title?: string } = {},
+  options: {
+    theme?: ThemeName;
+    mode?: RenderMode;
+    title?: string;
+    criticalOnly?: boolean;
+  } = {},
 ): string {
   if (options.mode === "compact") {
     return renderCompactSvg(model, options);

@@ -196,16 +196,20 @@ describe("Worker HTTP routes", () => {
     assert.ok(!landingHtml.includes("show-waits: false"));
 
     const dagLandingRes = await worker.fetch(
-      new Request("https://example.test/?mode=dag&show-waits=false"),
+      new Request(
+        "https://example.test/?mode=dag&show-waits=false&critical-only=true",
+      ),
       {},
       fakeCtx,
     );
     const dagLandingHtml = await dagLandingRes.text();
     assert.ok(dagLandingHtml.includes("mode: dag"));
     assert.ok(dagLandingHtml.includes("show-waits: false"));
+    assert.ok(dagLandingHtml.includes("critical-only: true"));
+    assert.ok(dagLandingHtml.includes('opacity="0.22"'));
     assert.ok(
       dagLandingHtml.includes(
-        "/:owner/:repo/runs/:runId.svg?mode=dag&amp;show-waits=false",
+        "/:owner/:repo/runs/:runId.svg?mode=dag&amp;show-waits=false&amp;critical-only=true",
       ),
     );
 

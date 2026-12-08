@@ -25,6 +25,10 @@ inputs:
     description: "Show 'Wait for ...' synchronization steps in the timeline (true/false)"
     required: false
     default: "true"
+  critical-only:
+    description: "Dim non-critical steps to highlight the critical path only (true/false)"
+    required: false
+    default: "false"
 
 runs:
   using: "composite"
@@ -37,15 +41,19 @@ runs:
         EXCLUDE_JOB: ${{ inputs.exclude-job }}
         RENDER_MODE: ${{ inputs.mode }}
         SHOW_WAITS: ${{ inputs.show-waits }}
+        CRITICAL_ONLY: ${{ inputs.critical-only }}
       run: |
         ENCODED_EXCLUDE=$(node -e 'console.log(encodeURIComponent(process.env.EXCLUDE_JOB || ""))')
-        WAITS_QUERY=""
+        EXTRA_QUERY=""
         if [ "$SHOW_WAITS" = "false" ] || [ "$SHOW_WAITS" = "0" ]; then
-          WAITS_QUERY="&show-waits=false"
+          EXTRA_QUERY="${EXTRA_QUERY}&show-waits=false"
+        fi
+        if [ "$CRITICAL_ONLY" = "true" ] || [ "$CRITICAL_ONLY" = "1" ]; then
+          EXTRA_QUERY="${EXTRA_QUERY}&critical-only=true"
         fi
         gh api "repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/jobs?per_page=100" \
           | curl -fsSL -X POST \
               -H "Content-Type: application/json" \
               --data-binary @- \
-              "${WORKER_URL%/}/encode?exclude=${ENCODED_EXCLUDE}&mode=${RENDER_MODE}${WAITS_QUERY}&format=markdown" \
+              "${WORKER_URL%/}/encode?exclude=${ENCODED_EXCLUDE}&mode=${RENDER_MODE}${EXTRA_QUERY}&format=markdown" \
           >> "$GITHUB_STEP_SUMMARY"
