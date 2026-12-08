@@ -568,6 +568,75 @@ describe("buildTimeline & renderTimelineSvg", () => {
     assert.ok(svg.includes('data-kind="failure"'));
   });
 
+  it("includes 0-second (<1s) sequential steps so the critical path stays continuous", () => {
+    const jobs: GitHubJob[] = [
+      {
+        id: 1,
+        name: "Test (Bun)",
+        workflow_name: "Check",
+        status: "completed",
+        conclusion: "success",
+        started_at: iso(0),
+        completed_at: iso(45),
+        steps: [
+          {
+            name: "Set up runner",
+            status: "completed",
+            conclusion: "success",
+            number: 2,
+            started_at: iso(0),
+            completed_at: iso(0),
+          },
+          {
+            name: "Checkout",
+            status: "completed",
+            conclusion: "success",
+            number: 3,
+            started_at: iso(0),
+            completed_at: iso(4),
+          },
+          {
+            name: "Pre-pull images",
+            status: "completed",
+            conclusion: "success",
+            number: 4,
+            started_at: iso(4),
+            completed_at: iso(4),
+          },
+          {
+            name: "Install dependencies",
+            status: "completed",
+            conclusion: "success",
+            number: 5,
+            started_at: iso(4),
+            completed_at: iso(15),
+          },
+          {
+            name: "Run tests",
+            status: "completed",
+            conclusion: "success",
+            number: 6,
+            started_at: iso(15),
+            completed_at: iso(45),
+          },
+        ],
+      },
+    ];
+
+    const model = buildTimeline(jobs);
+    assert.deepEqual(
+      model.criticalSteps.map((s) => s.name),
+      [
+        "Set up runner",
+        "Checkout",
+        "Pre-pull images",
+        "Install dependencies",
+        "Run tests",
+      ],
+    );
+    assert.equal(model.criticalActiveSec, 45);
+  });
+
   it("renders valid SVG without NaN or undefined across all EXAMPLE_PAYLOAD combinations", () => {
     const jobs = compactPayloadToJobs(EXAMPLE_PAYLOAD);
     for (const theme of ["dark", "light"] as const) {
