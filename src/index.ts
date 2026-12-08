@@ -231,7 +231,11 @@ function handleEncode(
       const decoded = yield* decodeCompactPayloadEffect(d);
       const model = buildTimeline(decoded, { showWaits: opts.showWaits });
       return new Response(
-        renderSvg(model, { theme: opts.theme, mode: opts.mode }),
+        renderSvg(model, {
+          theme: opts.theme,
+          mode: opts.mode,
+          criticalOnly: opts.criticalOnly,
+        }),
         { headers: { "Content-Type": "image/svg+xml; charset=utf-8" } },
       );
     }
@@ -264,7 +268,11 @@ function handleRender(url: URL): Effect.Effect<Response, AppError> {
 
     if (url.pathname === "/render.svg") {
       return new Response(
-        renderSvg(model, { theme: opts.theme, mode: opts.mode }),
+        renderSvg(model, {
+          theme: opts.theme,
+          mode: opts.mode,
+          criticalOnly: opts.criticalOnly,
+        }),
         {
           headers: {
             "Content-Type": "image/svg+xml; charset=utf-8",
@@ -328,12 +336,19 @@ function handlePublicRun(
       : "public, max-age=5";
 
     const response = isSvg
-      ? new Response(renderSvg(model, { theme: opts.theme, mode: opts.mode }), {
-          headers: {
-            "Content-Type": "image/svg+xml; charset=utf-8",
-            "Cache-Control": cacheControl,
+      ? new Response(
+          renderSvg(model, {
+            theme: opts.theme,
+            mode: opts.mode,
+            criticalOnly: opts.criticalOnly,
+          }),
+          {
+            headers: {
+              "Content-Type": "image/svg+xml; charset=utf-8",
+              "Cache-Control": cacheControl,
+            },
           },
-        })
+        )
       : new Response(
           renderRunHtml(model, {
             owner,

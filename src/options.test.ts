@@ -17,36 +17,53 @@ describe("RenderOptions helpers", () => {
 
     assert.deepEqual(
       parseRenderOptions(
-        new URLSearchParams("theme=light&mode=compact&show-waits=false"),
+        new URLSearchParams(
+          "theme=light&mode=compact&show-waits=false&critical-only=true",
+        ),
       ),
-      { theme: "light", mode: "compact", showWaits: false },
+      { theme: "light", mode: "compact", showWaits: false, criticalOnly: true },
     );
 
     assert.deepEqual(
       parseRenderOptions(new URLSearchParams("show-waits=0"), {
         showWaits: true,
       }),
-      { theme: "dark", mode: "timeline", showWaits: false },
+      {
+        theme: "dark",
+        mode: "timeline",
+        showWaits: false,
+        criticalOnly: false,
+      },
     );
 
     assert.deepEqual(
       parseRenderOptions(new URLSearchParams(), { showWaits: false }),
-      { theme: "dark", mode: "timeline", showWaits: false },
+      {
+        theme: "dark",
+        mode: "timeline",
+        showWaits: false,
+        criticalOnly: false,
+      },
     );
   });
 
   it("serializes render queries with and without defaults", () => {
     assert.equal(buildRenderQuery(DEFAULT_RENDER_OPTIONS), "");
     assert.equal(
-      buildRenderQuery({ theme: "dark", mode: "compact", showWaits: false }),
-      "?mode=compact&show-waits=false",
+      buildRenderQuery({
+        theme: "dark",
+        mode: "compact",
+        showWaits: false,
+        criticalOnly: true,
+      }),
+      "?mode=compact&show-waits=false&critical-only=true",
     );
     assert.equal(
       buildRenderQuery(DEFAULT_RENDER_OPTIONS, {
         d: "abc",
         includeDefaults: true,
       }),
-      "?d=abc&theme=dark&mode=timeline&show-waits=true",
+      "?d=abc&theme=dark&mode=timeline&show-waits=true&critical-only=false",
     );
   });
 
