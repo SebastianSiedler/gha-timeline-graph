@@ -637,6 +637,62 @@ describe("buildTimeline & renderTimelineSvg", () => {
     assert.equal(model.criticalActiveSec, 45);
   });
 
+  it("shows Set up job and Complete job only when showSetup is true", () => {
+    const jobs: GitHubJob[] = [
+      {
+        id: 1,
+        name: "Bun - Windows",
+        workflow_name: "ci",
+        status: "completed",
+        conclusion: "success",
+        started_at: iso(0),
+        completed_at: iso(15),
+        steps: [
+          {
+            name: "Set up job",
+            status: "completed",
+            conclusion: "success",
+            number: 1,
+            started_at: iso(0),
+            completed_at: iso(4),
+          },
+          {
+            name: "Run tests",
+            status: "completed",
+            conclusion: "success",
+            number: 2,
+            started_at: iso(4),
+            completed_at: iso(14),
+          },
+          {
+            name: "Complete job",
+            status: "completed",
+            conclusion: "success",
+            number: 3,
+            started_at: iso(14),
+            completed_at: iso(15),
+          },
+        ],
+      },
+    ];
+
+    const hidden = buildTimeline(jobs);
+    assert.deepEqual(
+      hidden.jobs[0].steps.map((s) => s.name),
+      ["Run tests"],
+    );
+
+    const shown = buildTimeline(jobs, { showSetup: true });
+    assert.deepEqual(
+      shown.jobs[0].steps.map((s) => s.name),
+      ["Set up job", "Run tests", "Complete job"],
+    );
+    assert.deepEqual(
+      shown.criticalSteps.map((s) => s.name),
+      ["Set up job", "Run tests", "Complete job"],
+    );
+  });
+
   it("renders valid SVG without NaN or undefined across all EXAMPLE_PAYLOAD combinations", () => {
     const jobs = compactPayloadToJobs(EXAMPLE_PAYLOAD);
     for (const theme of ["dark", "light"] as const) {

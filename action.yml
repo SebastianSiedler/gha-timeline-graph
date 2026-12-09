@@ -25,6 +25,10 @@ inputs:
     description: "Show 'Wait for ...' synchronization steps in the timeline (true/false)"
     required: false
     default: "true"
+  show-setup:
+    description: "Show runner 'Set up job' and 'Complete job' lifecycle steps (true/false)"
+    required: false
+    default: "false"
   critical-only:
     description: "Dim non-critical steps to highlight the critical path only (true/false)"
     required: false
@@ -41,12 +45,16 @@ runs:
         EXCLUDE_JOB: ${{ inputs.exclude-job }}
         RENDER_MODE: ${{ inputs.mode }}
         SHOW_WAITS: ${{ inputs.show-waits }}
+        SHOW_SETUP: ${{ inputs.show-setup }}
         CRITICAL_ONLY: ${{ inputs.critical-only }}
       run: |
         ENCODED_EXCLUDE=$(node -e 'console.log(encodeURIComponent(process.env.EXCLUDE_JOB || ""))')
         EXTRA_QUERY=""
         if [ "$SHOW_WAITS" = "false" ] || [ "$SHOW_WAITS" = "0" ]; then
           EXTRA_QUERY="${EXTRA_QUERY}&show-waits=false"
+        fi
+        if [ "$SHOW_SETUP" = "true" ] || [ "$SHOW_SETUP" = "1" ]; then
+          EXTRA_QUERY="${EXTRA_QUERY}&show-setup=true"
         fi
         if [ "$CRITICAL_ONLY" = "true" ] || [ "$CRITICAL_ONLY" = "1" ]; then
           EXTRA_QUERY="${EXTRA_QUERY}&critical-only=true"

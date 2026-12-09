@@ -36,6 +36,7 @@ export const RunPagePropsSchema = Schema.Struct({
   theme: ThemeSchema,
   mode: RenderModeSchema,
   showWaits: Schema.Boolean,
+  showSetup: Schema.Boolean,
   criticalOnly: Schema.Boolean,
   criticalRows: Schema.Array(CriticalRowSchema),
 });
@@ -66,6 +67,7 @@ export const RunPage = Html.component({
       theme: h.props.theme,
       mode: h.props.mode,
       showWaits: h.props.showWaits,
+      showSetup: h.props.showSetup,
       criticalOnly: h.props.criticalOnly,
     };
     const isLight = opts.theme === "light";
@@ -175,6 +177,11 @@ export const RunPage = Html.component({
                   active: opts.showWaits,
                 },
               ]),
+              h.a
+                .attr("href", hrefFor({ showSetup: !opts.showSetup }))
+                .attr("data-replace", "true")
+                .class(opts.showSetup ? "btn btn-active" : "btn")
+                .children(opts.showSetup ? "Hide setup" : "Show setup"),
               h.a
                 .attr("href", hrefFor({ criticalOnly: !opts.criticalOnly }))
                 .attr("data-replace", "true")

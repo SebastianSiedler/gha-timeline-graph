@@ -233,6 +233,7 @@ export function compactJobs(
   jobs: readonly GitHubJob[],
   excludeJobName?: string,
   nowSec = Math.floor(Date.now() / 1000),
+  options: { showSetup?: boolean | undefined } = {},
 ): CompactPayload {
   const filtered = jobs.filter(
     (j) =>
@@ -270,7 +271,7 @@ export function compactJobs(
 
       const steps: CompactStep[] = [];
       for (const step of job.steps ?? []) {
-        if (shouldIgnoreStep(step) || !step.started_at) {
+        if (shouldIgnoreStep(step, options) || !step.started_at) {
           continue;
         }
         const ss = Math.max(

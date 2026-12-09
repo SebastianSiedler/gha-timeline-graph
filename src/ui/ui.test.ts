@@ -13,6 +13,7 @@ describe("Effect UI components (HtmlScene)", () => {
         theme: "dark",
         mode: "dag",
         showWaits: false,
+        showSetup: false,
         criticalOnly: true,
       });
 
@@ -25,14 +26,19 @@ describe("Effect UI components (HtmlScene)", () => {
         .expect(HtmlLocator.role("link", { name: "Timeline" }))
         .toHaveAttribute(
           "href",
-          "/?theme=dark&mode=timeline&show-waits=false&critical-only=true",
+          "/?theme=dark&mode=timeline&show-waits=false&show-setup=false&critical-only=true",
         )
         .expect(HtmlLocator.role("link", { name: "DAG" }))
         .toHaveAttribute("class", /\bactive\b/)
+        .expect(HtmlLocator.role("link", { name: "Show setup" }))
+        .toHaveAttribute(
+          "href",
+          "/?theme=dark&mode=dag&show-waits=false&show-setup=true&critical-only=true",
+        )
         .expect(HtmlLocator.role("link", { name: "Show all steps" }))
         .toHaveAttribute(
           "href",
-          "/?theme=dark&mode=dag&show-waits=false&critical-only=false",
+          "/?theme=dark&mode=dag&show-waits=false&show-setup=false&critical-only=false",
         )
         .expect(Locator.text("mode: dag"))
         .toExist()
@@ -63,6 +69,7 @@ describe("Effect UI components (HtmlScene)", () => {
         theme: "light",
         mode: "compact",
         showWaits: false,
+        showSetup: false,
         criticalOnly: false,
         criticalRows: [
           {
@@ -84,12 +91,17 @@ describe("Effect UI components (HtmlScene)", () => {
         .expect(HtmlLocator.role("link", { name: "DAG" }))
         .toHaveAttribute(
           "href",
-          "?theme=light&mode=dag&show-waits=false&critical-only=false",
+          "?theme=light&mode=dag&show-waits=false&show-setup=false&critical-only=false",
         )
         .expect(HtmlLocator.role("link", { name: "Timeline" }))
         .toHaveAttribute(
           "href",
-          "?theme=light&mode=timeline&show-waits=false&critical-only=false",
+          "?theme=light&mode=timeline&show-waits=false&show-setup=false&critical-only=false",
+        )
+        .expect(HtmlLocator.role("link", { name: "Show setup" }))
+        .toHaveAttribute(
+          "href",
+          "?theme=light&mode=compact&show-waits=false&show-setup=true&critical-only=false",
         )
         .expect(HtmlLocator.role("link", { name: "Dark" }))
         .toExist()

@@ -18,10 +18,16 @@ describe("RenderOptions helpers", () => {
     assert.deepEqual(
       parseRenderOptions(
         new URLSearchParams(
-          "theme=light&mode=compact&show-waits=false&critical-only=true",
+          "theme=light&mode=compact&show-waits=false&show-setup=true&critical-only=true",
         ),
       ),
-      { theme: "light", mode: "compact", showWaits: false, criticalOnly: true },
+      {
+        theme: "light",
+        mode: "compact",
+        showWaits: false,
+        showSetup: true,
+        criticalOnly: true,
+      },
     );
 
     assert.deepEqual(
@@ -32,6 +38,7 @@ describe("RenderOptions helpers", () => {
         theme: "dark",
         mode: "timeline",
         showWaits: false,
+        showSetup: false,
         criticalOnly: false,
       },
     );
@@ -42,6 +49,7 @@ describe("RenderOptions helpers", () => {
         theme: "dark",
         mode: "timeline",
         showWaits: false,
+        showSetup: false,
         criticalOnly: false,
       },
     );
@@ -54,16 +62,17 @@ describe("RenderOptions helpers", () => {
         theme: "dark",
         mode: "compact",
         showWaits: false,
+        showSetup: true,
         criticalOnly: true,
       }),
-      "?mode=compact&show-waits=false&critical-only=true",
+      "?mode=compact&show-waits=false&show-setup=true&critical-only=true",
     );
     assert.equal(
       buildRenderQuery(DEFAULT_RENDER_OPTIONS, {
         d: "abc",
         includeDefaults: true,
       }),
-      "?d=abc&theme=dark&mode=timeline&show-waits=true&critical-only=false",
+      "?d=abc&theme=dark&mode=timeline&show-waits=true&show-setup=false&critical-only=false",
     );
   });
 
@@ -76,6 +85,18 @@ describe("RenderOptions helpers", () => {
         started_at: "2026-01-01T00:00:00Z",
       }),
       true,
+    );
+    assert.equal(
+      shouldIgnoreStep(
+        {
+          name: "Set up job",
+          status: "completed",
+          conclusion: "success",
+          started_at: "2026-01-01T00:00:00Z",
+        },
+        { showSetup: true },
+      ),
+      false,
     );
     assert.equal(
       shouldIgnoreStep({
