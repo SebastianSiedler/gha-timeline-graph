@@ -1,5 +1,20 @@
 # Changelog
 
+## [1.2.0](https://github.com/SebastianSiedler/gha-timeline-graph/compare/v1.1.0...v1.2.0) (2026-12-09)
+
+
+### Features
+
+* add show-setup toggle for Set up job & Complete job steps ([#41](https://github.com/SebastianSiedler/gha-timeline-graph/issues/41)) ([5ea5f3a](https://github.com/SebastianSiedler/gha-timeline-graph/commit/5ea5f3a94527fc2ea341b758b5c8be661679dbe0))
+
+
+### Bug Fixes
+
+* include 0-second sequential steps in critical path trace ([#40](https://github.com/SebastianSiedler/gha-timeline-graph/issues/40)) ([d256977](https://github.com/SebastianSiedler/gha-timeline-graph/commit/d25697762d0aed4a3be63e6db6046756f80e7d11))
+* keep raw HTML &lt;title&gt; under 60 characters ([#39](https://github.com/SebastianSiedler/gha-timeline-graph/issues/39)) ([6e945d4](https://github.com/SebastianSiedler/gha-timeline-graph/commit/6e945d4585e1db02bc542376f03c0b6a72195bd7))
+* render SSR &lt;head&gt; meta/OG tags directly so esbuild cannot tree-shake them ([#36](https://github.com/SebastianSiedler/gha-timeline-graph/issues/36)) ([e72defa](https://github.com/SebastianSiedler/gha-timeline-graph/commit/e72defa5f306d83ad35c7a5ea81556088a144a0c))
+* tighten landing page title (60 chars) and meta description (117 chars) ([#38](https://github.com/SebastianSiedler/gha-timeline-graph/issues/38)) ([90b0ebf](https://github.com/SebastianSiedler/gha-timeline-graph/commit/90b0ebfed490278db4bdc04f5a076ee60dcc6e44))
+
 ## [1.1.0](https://github.com/SebastianSiedler/gha-timeline-graph/compare/v1.0.0...v1.1.0) (2026-12-08)
 
 
