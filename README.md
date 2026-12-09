@@ -51,8 +51,9 @@ Add a lightweight `summary` job to your workflow:
     steps:
       - uses: SebastianSiedler/gha-timeline-graph@v1
         with:
-          mode: timeline      # timeline (default), dag, or compact
-          show-waits: true    # set to false to hide "Wait for ..." synchronization steps
+          mode: timeline       # timeline (default), dag, or compact
+          show-waits: true     # set to false to hide "Wait for ..." synchronization steps
+          show-setup: false    # set to true to show "Set up job" & "Complete job" steps
           critical-only: false # set to true to dim non-critical steps
 ```
 
@@ -98,7 +99,7 @@ Pipe raw GitHub Actions jobs JSON directly to `POST /encode?format=markdown`:
 | Route | Response |
 | :--- | :--- |
 | `GET /` | Interactive playground & landing page — paste any public GitHub Actions run URL |
-| `GET /:owner/:repo/runs/:runId.svg` | Public repo SVG (`?theme=dark\|light`, `?mode=timeline\|dag\|compact`, `?exclude=<Job Name>`, `?show-waits=true\|false`, `?critical-only=true\|false`) |
+| `GET /:owner/:repo/runs/:runId.svg` | Public repo SVG (`?theme=dark\|light`, `?mode=timeline\|dag\|compact`, `?exclude=<Job Name>`, `?show-waits=true\|false`, `?show-setup=true\|false`, `?critical-only=true\|false`) |
 | `GET /:owner/:repo/runs/:runId` | Public repo interactive HTML view + Critical Path Breakdown |
 | `POST /encode` | Accepts raw GitHub `/actions/runs/:id/jobs` JSON → returns JSON, `?format=markdown`, or `?format=svg` |
 | `GET /render.svg?d=<payload>` | Stateless SVG for **private repos** (deflate-raw + base64url payload) |

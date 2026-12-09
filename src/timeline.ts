@@ -100,8 +100,9 @@ function toTimelineStep(
   rawJob: GitHubJob,
   rawStep: GitHubStep,
   nowSec: number,
+  showSetup?: boolean,
 ): TimelineStep | null {
-  if (shouldIgnoreStep(rawStep)) {
+  if (shouldIgnoreStep(rawStep, { showSetup })) {
     return null;
   }
   const startSec = toEpochSec(rawStep.started_at);
@@ -164,6 +165,7 @@ function normalizeJobs(
   rawJobs: readonly GitHubJob[],
   nowSec: number,
   excludeJobName?: string,
+  showSetup?: boolean,
 ): TimelineJob[] {
   const jobs: TimelineJob[] = [];
 
@@ -177,7 +179,7 @@ function normalizeJobs(
 
     const steps: TimelineStep[] = [];
     for (const rawStep of rawJob.steps ?? []) {
-      const step = toTimelineStep(rawJob, rawStep, nowSec);
+      const step = toTimelineStep(rawJob, rawStep, nowSec, showSetup);
       if (step) {
         steps.push(step);
       }
@@ -434,6 +436,7 @@ export function buildTimeline(
     nowSec?: number | undefined;
     excludeJobName?: string | undefined;
     showWaits?: boolean | undefined;
+    showSetup?: boolean | undefined;
   } = {},
 ): TimelineModel {
   const nowSec = options.nowSec ?? Math.floor(Date.now() / 1000);
@@ -441,7 +444,12 @@ export function buildTimeline(
   const isCompleted =
     rawJobs.length > 0 && rawJobs.every((j) => j.status === "completed");
 
-  const jobs = normalizeJobs(rawJobs, nowSec, options.excludeJobName);
+  const jobs = normalizeJobs(
+    rawJobs,
+    nowSec,
+    options.excludeJobName,
+    options.showSetup,
+  );
   if (jobs.length === 0) {
     return {
       workflowName,

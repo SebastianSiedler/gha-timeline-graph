@@ -225,12 +225,17 @@ function handleEncode(
     const format = parseEncodeFormat(url.searchParams.get("format"));
     const opts = parseRenderOptions(url.searchParams);
 
-    const compact = compactJobs(rawJobs, excludeJob);
+    const compact = compactJobs(rawJobs, excludeJob, undefined, {
+      showSetup: opts.showSetup,
+    });
     const d = yield* encodeCompactPayloadEffect(compact);
 
     if (format === "svg") {
       const decoded = yield* decodeCompactPayloadEffect(d);
-      const model = buildTimeline(decoded, { showWaits: opts.showWaits });
+      const model = buildTimeline(decoded, {
+        showWaits: opts.showWaits,
+        showSetup: opts.showSetup,
+      });
       return new Response(
         renderSvg(model, {
           theme: opts.theme,
@@ -264,7 +269,10 @@ function handleRender(url: URL): Effect.Effect<Response, AppError> {
     const opts = parseRenderOptions(url.searchParams);
 
     const jobs = yield* decodeCompactPayloadEffect(encoded);
-    const model = buildTimeline(jobs, { showWaits: opts.showWaits });
+    const model = buildTimeline(jobs, {
+      showWaits: opts.showWaits,
+      showSetup: opts.showSetup,
+    });
 
     if (url.pathname === "/render.svg") {
       return new Response(
@@ -356,6 +364,7 @@ function handlePublicRun(
     const model = buildTimeline(jobs, {
       excludeJobName: excludeJob,
       showWaits: opts.showWaits,
+      showSetup: opts.showSetup,
     });
 
     const cacheControl = model.isCompleted

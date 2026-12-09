@@ -28,11 +28,13 @@ export function renderLandingHtmlEffect(
       theme: options.theme ?? "dark",
       mode: options.mode ?? "timeline",
       showWaits: options.showWaits ?? false,
+      showSetup: options.showSetup ?? false,
       criticalOnly: options.criticalOnly ?? false,
     };
 
     const model = buildTimeline(compactPayloadToJobs(EXAMPLE_PAYLOAD), {
       showWaits: opts.showWaits,
+      showSetup: opts.showSetup,
     });
     const svg = renderSvg(model, {
       theme: opts.theme,
@@ -88,6 +90,7 @@ export function renderRunHtmlEffect(
     theme: ThemeName;
     mode?: RenderMode;
     showWaits?: boolean;
+    showSetup?: boolean;
     criticalOnly?: boolean;
   },
 ): Effect.Effect<string> {
@@ -96,6 +99,7 @@ export function renderRunHtmlEffect(
       theme: params.theme,
       mode: params.mode ?? DEFAULT_RENDER_OPTIONS.mode,
       showWaits: params.showWaits ?? DEFAULT_RENDER_OPTIONS.showWaits,
+      showSetup: params.showSetup ?? DEFAULT_RENDER_OPTIONS.showSetup,
       criticalOnly: params.criticalOnly ?? DEFAULT_RENDER_OPTIONS.criticalOnly,
     };
 

@@ -18,6 +18,7 @@ export const LandingPagePropsSchema = Schema.Struct({
   theme: ThemeSchema,
   mode: RenderModeSchema,
   showWaits: Schema.Boolean,
+  showSetup: Schema.Boolean,
   criticalOnly: Schema.Boolean,
 });
 
@@ -37,6 +38,9 @@ export function buildActionYamlSnippet(opts: RenderOptions): string {
   }
   if (opts.showWaits !== DEFAULT_RENDER_OPTIONS.showWaits) {
     withLines.push(`          show-waits: ${String(opts.showWaits)}`);
+  }
+  if (opts.showSetup !== DEFAULT_RENDER_OPTIONS.showSetup) {
+    withLines.push(`          show-setup: ${String(opts.showSetup)}`);
   }
   if (opts.criticalOnly !== DEFAULT_RENDER_OPTIONS.criticalOnly) {
     withLines.push(`          critical-only: ${String(opts.criticalOnly)}`);
@@ -83,6 +87,7 @@ export const LandingPage = Html.component({
       theme: h.props.theme,
       mode: h.props.mode,
       showWaits: h.props.showWaits,
+      showSetup: h.props.showSetup,
       criticalOnly: h.props.criticalOnly,
     };
     const landingHref = (patch: Partial<RenderOptions>): string =>
@@ -167,6 +172,11 @@ export const LandingPage = Html.component({
                   active: opts.showWaits,
                 },
               ]),
+              h.a
+                .attr("href", landingHref({ showSetup: !opts.showSetup }))
+                .attr("data-replace", "true")
+                .class(opts.showSetup ? "btn btn-active" : "btn")
+                .children(opts.showSetup ? "Hide setup" : "Show setup"),
               h.a
                 .attr("href", landingHref({ criticalOnly: !opts.criticalOnly }))
                 .attr("data-replace", "true")

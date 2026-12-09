@@ -11,6 +11,7 @@ export interface RenderOptions {
   theme: ThemeName;
   mode: RenderMode;
   showWaits: boolean;
+  showSetup: boolean;
   criticalOnly: boolean;
 }
 
@@ -18,6 +19,7 @@ export const DEFAULT_RENDER_OPTIONS: RenderOptions = {
   theme: "dark",
   mode: "timeline",
   showWaits: true,
+  showSetup: false,
   criticalOnly: false,
 };
 
@@ -32,6 +34,7 @@ export function parseRenderOptions(
     theme: rawTheme === null ? merged.theme : parseTheme(rawTheme),
     mode: rawMode === null ? merged.mode : parseRenderMode(rawMode),
     showWaits: parseBoolParam(params.get("show-waits"), merged.showWaits),
+    showSetup: parseBoolParam(params.get("show-setup"), merged.showSetup),
     criticalOnly: parseBoolParam(
       params.get("critical-only"),
       merged.criticalOnly,
@@ -61,6 +64,12 @@ export function buildRenderQuery(
   }
   if (
     extra.includeDefaults ||
+    opts.showSetup !== DEFAULT_RENDER_OPTIONS.showSetup
+  ) {
+    q.set("show-setup", String(opts.showSetup));
+  }
+  if (
+    extra.includeDefaults ||
     opts.criticalOnly !== DEFAULT_RENDER_OPTIONS.criticalOnly
   ) {
     q.set("critical-only", String(opts.criticalOnly));
@@ -69,20 +78,19 @@ export function buildRenderQuery(
   return str ? `?${str}` : "";
 }
 
-const IGNORED_STEP_NAMES = new Set([
-  "Parallel group",
-  "Set up job",
-  "Complete job",
-]);
+const ALWAYS_IGNORED_STEP_NAMES = new Set(["Parallel group"]);
+const SETUP_STEP_NAMES = new Set(["Set up job", "Complete job"]);
 
 export function shouldIgnoreStep(
   step: Pick<GitHubStep, "name" | "status" | "conclusion" | "started_at">,
+  options: { showSetup?: boolean | undefined } = {},
 ): boolean {
   return (
     step.conclusion === "skipped" ||
     step.status === "queued" ||
     !step.started_at ||
-    IGNORED_STEP_NAMES.has(step.name)
+    ALWAYS_IGNORED_STEP_NAMES.has(step.name) ||
+    (!options.showSetup && SETUP_STEP_NAMES.has(step.name))
   );
 }
 
